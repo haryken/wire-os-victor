@@ -52,7 +52,10 @@ public:
   virtual void GetInitDependencies(RobotCompIDSet& dependencies) const override {
     dependencies.insert(RobotComponentID::CozmoContextWrapper);
   };
-  virtual void GetUpdateDependencies(RobotCompIDSet& dependencies) const override {};
+  virtual void GetUpdateDependencies(RobotCompIDSet& dependencies) const override {}
+  // Re-post Mute/Low/High GameState so anim Wwise keeps system volume after
+  // mid-session audio restarts.
+  virtual void UpdateDependent(const RobotCompMap& dependentComps) override;
   //////
   // end IDependencyManagedComponent functions
   //////
@@ -61,6 +64,9 @@ public:
   // Engine Robot Audio Client Helper Methods
   //--------------------------------------------------------------------------------------------------------------------
   void SetRobotMasterVolume( external_interface::Volume volume );
+
+  // True after SetRobotMasterVolume(MUTE); engine-posted SFX are dropped.
+  bool IsMasterVolumeMuted() const { return _hasMasterVolume && _masterVolume == external_interface::Volume::MUTE; }
 
 
   // Basic Audio Client Methods
@@ -93,6 +99,12 @@ private:
   std::unique_ptr<AudioBehaviorStackListener> _behaviorListener;
   std::vector<Signal::SmartHandle>            _signalHandles;
 
+  bool _hasMasterVolume = false;
+  external_interface::Volume _masterVolume = external_interface::Volume::MEDIUM;
+  float _secsSinceVolumeRepost = 0.f;
+  double _lastVolumeWallTime = 0.0;
+
+  void PostMasterVolumeGameState( external_interface::Volume volume );
   void SubscribeAudioCallbackMessages( Robot* robot );
   
   void HandleRobotEngineMessage( const AnkiEvent<RobotInterface::RobotToEngine>& message );

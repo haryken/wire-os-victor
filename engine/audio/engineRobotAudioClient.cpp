@@ -26,6 +26,7 @@
 #include "clad/robotInterface/messageEngineToRobot.h"
 #include "clad/robotInterface/messageRobotToEngine.h"
 #include "util/logging/logging.h"
+#include "util/time/universalTime.h"
 
 #include <cstdlib>
 #include <string>
@@ -37,6 +38,12 @@ namespace Audio {
 
 namespace AECH = AudioEngine::Multiplexer::CladMessageHelper; 
 namespace AMD = AudioMetaData;
+
+namespace {
+// Re-push Mute/Low/High to anim often enough that a mid-session Wwise/audio
+// restart does not leave system SFX stuck at the bank default loudness.
+constexpr float kVolumeRepostPeriodSec = 3.f;
+}
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 EngineRobotAudioClient::EngineRobotAudioClient()
@@ -54,9 +61,33 @@ void EngineRobotAudioClient::InitDependent(Vector::Robot* robot, const RobotComp
 }
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+void EngineRobotAudioClient::UpdateDependent(const RobotCompMap& /*dependentComps*/)
+{
+  if (!_hasMasterVolume || _robot == nullptr) {
+    return;
+  }
+  const double now = Util::Time::UniversalTime::GetCurrentTimeInSeconds();
+  if (_lastVolumeWallTime <= 0.0) {
+    _lastVolumeWallTime = now;
+    return;
+  }
+  const float dt = static_cast<float>(now - _lastVolumeWallTime);
+  _lastVolumeWallTime = now;
+  if (dt < 0.f || dt > 1.f) {
+    return; // hitch / clock jump
+  }
+  _secsSinceVolumeRepost += dt;
+  if (_secsSinceVolumeRepost < kVolumeRepostPeriodSec) {
+    return;
+  }
+  _secsSinceVolumeRepost = 0.f;
+  PostMasterVolumeGameState(_masterVolume);
+}
+
+// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 // Engine Robot Audio Client Helper Methods
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-void EngineRobotAudioClient::SetRobotMasterVolume( external_interface::Volume volume )
+void EngineRobotAudioClient::PostMasterVolumeGameState( external_interface::Volume volume )
 {
   using AudioVolumeState = AudioMetaData::GameState::Robot_Vic_Volume;
   auto audioState = AudioVolumeState::Invalid;
@@ -82,16 +113,44 @@ void EngineRobotAudioClient::SetRobotMasterVolume( external_interface::Volume vo
       audioState = AudioVolumeState::High;
       break;
     default:
-      break;
+      return;
   }
   PostGameState( AudioMetaData::GameState::StateGroupType::Robot_Vic_Volume,
                  static_cast<AudioMetaData::GameState::GenericState>(audioState) );
+}
+
+namespace {
+// RX Digital Volume for master_volume. GameState alone is leaky for anim-local
+// intent/SFX, so hardware gain must follow Mute/Low/…/High. MM1 stays On.
+int MasterVolumeToRxGain( external_interface::Volume volume )
+{
+  switch (volume) {
+    case external_interface::Volume::MUTE:         return 0;
+    case external_interface::Volume::LOW:          return 52;
+    case external_interface::Volume::MEDIUM_LOW:   return 62;
+    case external_interface::Volume::MEDIUM:       return 72;
+    case external_interface::Volume::MEDIUM_HIGH:  return 78;
+    case external_interface::Volume::HIGH:         return 84;
+    default:                                      return 72;
+  }
+}
+}
+
+void EngineRobotAudioClient::SetRobotMasterVolume( external_interface::Volume volume )
+{
+  _masterVolume = volume;
+  _hasMasterVolume = true;
+  _secsSinceVolumeRepost = 0.f;
+  PostMasterVolumeGameState(volume);
   // Cut in-flight SFX when muting; power-off also locks AUDIO_TRACK when MUTE.
   if ( volume == external_interface::Volume::MUTE ) {
     StopAllEvents();
   }
-  // Keep Wwise MultiMedia1 up after earlier mute experiments (best-effort).
-  (void)std::system( "sudo -n /anki/bin/wireos-speaker-gain 84 >/dev/null 2>&1 &" );
+  // Apply RX gain for this level (MM1 stays On inside the helper).
+  const int rx = MasterVolumeToRxGain(volume);
+  const std::string cmd =
+      "sudo -n /anki/bin/wireos-speaker-gain " + std::to_string(rx) + " >/dev/null 2>&1 &";
+  (void)std::system( cmd.c_str() );
 }
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -103,6 +162,11 @@ EngineRobotAudioClient::CallbackIdType EngineRobotAudioClient::PostEvent( AMD::G
 {
   if (_robot == nullptr) {
     PRINT_NAMED_WARNING("EngineRobotAudioClient.PostEvent", "_robot is NULL, can NOT send message");
+    return kInvalidCallbackId;
+  }
+  // System Mute: drop engine-posted intent/SFX. Anim-local events still rely
+  // on Robot_Vic_Volume GameState (re-posted in UpdateDependent).
+  if (IsMasterVolumeMuted()) {
     return kInvalidCallbackId;
   }
   // NOTE: Since we are using C++ Lite the CLAD structs variables need to be put in a different or then the interface
