@@ -23,6 +23,7 @@
 #include "cozmoAnim/faceDisplay/faceDisplay.h"
 #include "cozmoAnim/faceDisplay/faceInfoScreen.h"
 #include "cozmoAnim/faceDisplay/faceInfoScreenManager.h"
+#include "cozmoAnim/faceDisplay/webQrCode.h"
 #include "cozmoAnim/micData/micDataSystem.h"
 #include "cozmoAnim/robotDataLoader.h"
 
@@ -237,6 +238,7 @@ void FaceInfoScreenManager::Init(Anim::AnimContext* context, Anim::AnimationStre
   ADD_SCREEN(AlexaPairingFailed, AlexaPairingFailed);
   ADD_SCREEN(AlexaPairingExpired, AlexaPairingExpired);
   ADD_SCREEN(ToggleMute, ToggleMute);
+  ADD_SCREEN(WebQR, None);
   ADD_SCREEN(AlexaNotification, AlexaNotification);
   
   if (hideSpecialDebugScreens) {
@@ -416,6 +418,13 @@ void FaceInfoScreenManager::Init(Anim::AnimContext* context, Anim::AnimationStre
   SET_ENTER_ACTION(ToggleMute, toggleMuteEnterAction);
   // TODO (VIC-11606): don't use timeout and instead wait for mute anim to end
   SET_TIMEOUT(ToggleMute, kToggleMuteTimeout_s, None);
+
+  // === Web UI QR code (double-press off charger) ===
+  auto webQREnterAction = [this]() {
+    DrawWebQR();
+  };
+  SET_ENTER_ACTION(WebQR, webQREnterAction);
+  SET_TIMEOUT(WebQR, 30.f, None);
   
   // === AlexaNotification ===
   auto alexaNotification = [this]() {
@@ -1031,6 +1040,30 @@ void FaceInfoScreenManager::ProcessMenuNavigation(const RobotState& state)
 
   const ScreenName currScreenName = GetCurrScreenName();
 
+  // Poll /run/vic-cloud/web-qr-cmd (written by self.vector.show_web_qr / hide_web_qr)
+  {
+    static u32 sLastQrPollTick = 0;
+    if (++sLastQrPollTick >= 5) {
+      sLastQrPollTick = 0;
+      static const char* kWebQrCmdPath = "/run/vic-cloud/web-qr-cmd";
+      FILE* f = std::fopen(kWebQrCmdPath, "r");
+      if (f != nullptr) {
+        char buf[16] = {0};
+        if (std::fgets(buf, sizeof(buf), f) != nullptr) {
+          if (std::strncmp(buf, "show", 4) == 0) {
+            SetScreen(ScreenName::WebQR);
+          } else if (std::strncmp(buf, "hide", 4) == 0) {
+            if (GetCurrScreenName() == ScreenName::WebQR) {
+              SetScreen(ScreenName::None);
+            }
+          }
+        }
+        std::fclose(f);
+        unlink(kWebQrCmdPath);
+      }
+    }
+  }
+
   if (singlePressDetected && _engineLoaded) {
     if (IsAlexaScreen(currScreenName)) {
       // Single press should exit any uncompleted alexa authorization
@@ -1039,6 +1072,8 @@ void FaceInfoScreenManager::ProcessMenuNavigation(const RobotState& state)
         alexa->CancelPendingAlexaAuth("BUTTON_PRESS");
       }
       EnableAlexaScreen(ScreenName::None,"","");
+    } else if (currScreenName == ScreenName::WebQR) {
+      SetScreen(ScreenName::None);
     } else if (currScreenName == ScreenName::None) {
       // Fake trigger word on single press
       LOG_INFO("FaceInfoScreenManager.ProcessMenuNavigation.GotSinglePress", "Triggering wake word");
@@ -1066,7 +1101,11 @@ void FaceInfoScreenManager::ProcessMenuNavigation(const RobotState& state)
           _engineLoaded &&
           CanEnterPairingFromScreen(currScreenName))
   {
-    ToggleMute("DOUBLE_PRESS");
+    if (currScreenName == ScreenName::WebQR) {
+      SetScreen(ScreenName::None);
+    } else {
+      SetScreen(ScreenName::WebQR);
+    }
   }
 
   // Check for button press to go to next debug screen
@@ -1958,6 +1997,75 @@ void FaceInfoScreenManager::ToggleMute(const std::string& reason)
     SetScreen(ScreenName::ToggleMute);
   }
 }
+
+void FaceInfoScreenManager::DrawWebQR()
+{
+  OSState* osstate = OSState::getInstance();
+  std::string ip = (osstate != nullptr) ? osstate->GetIPAddress(true) : "";
+
+  _scratchDrawingImg->FillWith(0);
+
+  if (ip.empty() || ip == "0.0.0.0" || ip == "NO_IP") {
+    DrawTextOnScreen({"WEB UI", "No Wi-Fi IP", "", "Press to exit"},
+                     NamedColors::WHITE, NamedColors::BLACK);
+    return;
+  }
+
+  const std::string url = "http://" + ip + ":8080";
+  WebQrCodeV2 qr;
+  if (!qr.Encode(url)) {
+    DrawTextOnScreen({"WEB UI", ip + ":8080", "", "Press to exit"},
+                     NamedColors::WHITE, NamedColors::BLACK);
+    return;
+  }
+
+  // Quiet zone = 2 modules on each side -> 29x29 total modules
+  constexpr int kQuiet = 2;
+  constexpr int kTotalMods = WebQrCodeV2::kSize + kQuiet * 2;
+  const int scale = (FACE_DISPLAY_HEIGHT >= kTotalMods * 3) ? 3 : 2;
+  const int qrPx = kTotalMods * scale;
+  const int ox = 2;
+  const int oy = (FACE_DISPLAY_HEIGHT - qrPx) / 2;
+
+  // White background (quiet zone + light modules)
+  _scratchDrawingImg->DrawFilledRect(
+    Rectangle<f32>(static_cast<f32>(ox), static_cast<f32>(oy),
+                   static_cast<f32>(qrPx), static_cast<f32>(qrPx)),
+    NamedColors::WHITE);
+
+  // Black modules
+  for (int y = 0; y < WebQrCodeV2::kSize; ++y) {
+    for (int x = 0; x < WebQrCodeV2::kSize; ++x) {
+      if (qr.GetModule(x, y)) {
+        const f32 px = static_cast<f32>(ox + (x + kQuiet) * scale);
+        const f32 py = static_cast<f32>(oy + (y + kQuiet) * scale);
+        _scratchDrawingImg->DrawFilledRect(
+          Rectangle<f32>(px, py, static_cast<f32>(scale), static_cast<f32>(scale)),
+          NamedColors::BLACK);
+      }
+    }
+  }
+
+  // Info text on the right side: split IPv4 after 2nd dot so it never clips
+  // on the curved 184px bezel (e.g. "192.168." / "100.45:8080")
+  const f32 tx = static_cast<f32>(ox + qrPx + 4);
+  std::string line1 = ip;
+  std::string line2 = ":8080";
+  size_t dot1 = ip.find('.');
+  if (dot1 != std::string::npos) {
+    size_t dot2 = ip.find('.', dot1 + 1);
+    if (dot2 != std::string::npos && dot2 + 1 < ip.size()) {
+      line1 = ip.substr(0, dot2 + 1);
+      line2 = ip.substr(dot2 + 1) + ":8080";
+    }
+  }
+  _scratchDrawingImg->DrawText(Point2f(tx, 20.f), "WEB UI", NamedColors::CYAN, 0.42f);
+  _scratchDrawingImg->DrawText(Point2f(tx, 40.f), line1, NamedColors::WHITE, 0.36f);
+  _scratchDrawingImg->DrawText(Point2f(tx, 58.f), line2, NamedColors::WHITE, 0.36f);
+  _scratchDrawingImg->DrawText(Point2f(tx, 82.f), "Press=Exit", NamedColors::DARKGRAY, 0.32f);
+
+  FaceDisplay::getInstance()->DrawToFaceDebug(*_scratchDrawingImg);
+}
   
 void FaceInfoScreenManager::StartAlexaNotification()
 {
@@ -2087,6 +2195,7 @@ bool FaceInfoScreenManager::CanEnterPairingFromScreen( const ScreenName& screenN
     case ScreenName::AlexaPairingFailed:
     case ScreenName::AlexaPairingExpired:
     case ScreenName::ToggleMute:
+    case ScreenName::WebQR:
     case ScreenName::AlexaNotification:
       return true;
     default:
@@ -2115,6 +2224,7 @@ bool FaceInfoScreenManager::ScreenNeedsWait(const ScreenName& screenName) const
     case ScreenName::AlexaPairingFailed:
     case ScreenName::AlexaPairingExpired:
     case ScreenName::ToggleMute:
+    case ScreenName::WebQR:
     case ScreenName::AlexaNotification:
       return true;
     default:

@@ -48,6 +48,7 @@ enum class ScreenName : uint8_t {
   AlexaPairingExpired, // code expires (has timeout)
   AlexaPairingFailed,  // server error (has timeout)
   ToggleMute, // Quick animation to show change in microphone mute state
+  WebQR,      // QR code for http://<ip>:8080 web UI (double-press off charger)
   ToF,
   Kercre123,
   

@@ -190,6 +190,7 @@ private:
   void DrawCustomText();
   void DrawAlexaFace();
   void DrawMuteAnimation();
+  void DrawWebQR();
   void DrawAlexaNotification();
   
   // Draw the _scratchDrawingImg to the face
