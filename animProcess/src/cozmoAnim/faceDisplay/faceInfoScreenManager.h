@@ -149,7 +149,9 @@ private:
                            bool& buttonPressedEvent,
                            bool& buttonReleasedEvent,
                            bool& singlePressDetected, 
-                           bool& doublePressDetected);
+                           bool& doublePressDetected,
+                           bool& triplePressDetected,
+                           bool deferDoublePress);
   
   // Returns true if screenName is one of the screens that allow the user to enter pairing when
   // double pressing the backpack and on the charger
@@ -191,6 +193,7 @@ private:
   void DrawAlexaFace();
   void DrawMuteAnimation();
   void DrawWebQR();
+  void DrawWifiQR();
   void DrawAlexaNotification();
   
   // Draw the _scratchDrawingImg to the face

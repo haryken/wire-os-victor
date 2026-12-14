@@ -171,6 +171,8 @@ public:
     return _modules[y][x] != 0;
   }
 
+  int Size() const { return kSize; }
+
 private:
   uint8_t _modules[kSize][kSize];
   bool _isFunc[kSize][kSize];
@@ -199,6 +201,237 @@ private:
         int x = ox + dx;
         int y = oy + dy;
         if (x < 0 || x >= kSize || y < 0 || y >= kSize) continue;
+        bool inOuter = (dx >= 0 && dx <= 6 && dy >= 0 && dy <= 6);
+        bool dark = inOuter && (dx == 0 || dx == 6 || dy == 0 || dy == 6 ||
+                                (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4));
+        setFunc(x, y, dark);
+      }
+    }
+  }
+
+  void drawAlignment(int cx, int cy) {
+    for (int dy = -2; dy <= 2; ++dy) {
+      for (int dx = -2; dx <= 2; ++dx) {
+        bool dark = (dx == -2 || dx == 2 || dy == -2 || dy == 2 || (dx == 0 && dy == 0));
+        setFunc(cx + dx, cy + dy, dark);
+      }
+    }
+  }
+};
+
+// Byte-mode QR, ECC L, versions 1-5. Version 5 holds up to 106 bytes,
+// enough for an open-network WIFI join payload with a long SSID.
+class WebQrCode {
+public:
+  static constexpr int kMaxSize = 37;
+
+  bool Encode(const std::string& text) {
+    if (text.empty() || text.size() > 106) {
+      return false;
+    }
+    const VersionSpec versions[5] = {
+        {1, 21, 19, 7, 0, 17},
+        {2, 25, 34, 10, 18, 32},
+        {3, 29, 55, 15, 22, 53},
+        {4, 33, 80, 20, 26, 78},
+        {5, 37, 108, 26, 30, 106},
+    };
+    const VersionSpec* spec = nullptr;
+    for (const VersionSpec& candidate : versions) {
+      if (static_cast<int>(text.size()) <= candidate.byteCapacity) {
+        spec = &candidate;
+        break;
+      }
+    }
+    if (spec == nullptr) {
+      return false;
+    }
+    _size = spec->size;
+    _version = spec->version;
+    std::memset(_modules, 0, sizeof(_modules));
+    std::memset(_isFunc, 0, sizeof(_isFunc));
+
+    const int dataLen = spec->dataCodewords;
+    uint8_t data[108];
+    std::memset(data, 0, sizeof(data));
+    int bitPos = 0;
+    auto pushBits = [&](uint32_t val, int n) {
+      for (int i = n - 1; i >= 0; --i) {
+        if ((val >> i) & 1u) {
+          data[bitPos >> 3] |= static_cast<uint8_t>(1u << (7 - (bitPos & 7)));
+        }
+        ++bitPos;
+      }
+    };
+    pushBits(0x4, 4);
+    pushBits(static_cast<uint32_t>(text.size()), 8);
+    for (unsigned char ch : text) {
+      pushBits(ch, 8);
+    }
+    const int maxBits = dataLen * 8;
+    int term = maxBits - bitPos;
+    if (term > 4) term = 4;
+    bitPos += term;
+    if (bitPos & 7) {
+      bitPos += 8 - (bitPos & 7);
+    }
+    int byteIdx = bitPos >> 3;
+    bool alt = false;
+    while (byteIdx < dataLen) {
+      data[byteIdx++] = alt ? 0x11 : 0xEC;
+      alt = !alt;
+    }
+
+    const int ecLen = spec->ecCodewords;
+    uint8_t gen[27];
+    std::memset(gen, 0, sizeof(gen));
+    gen[0] = 1;
+    uint8_t root = 1;
+    for (int i = 0; i < ecLen; ++i) {
+      for (int j = i + 1; j >= 1; --j) {
+        gen[j] = static_cast<uint8_t>(gen[j] ^ gfMul(gen[j - 1], root));
+      }
+      root = gfMul(root, 2);
+    }
+    uint8_t ecc[26];
+    std::memset(ecc, 0, sizeof(ecc));
+    for (int i = 0; i < dataLen; ++i) {
+      uint8_t factor = static_cast<uint8_t>(data[i] ^ ecc[0]);
+      std::memmove(ecc, ecc + 1, static_cast<size_t>(ecLen - 1));
+      ecc[ecLen - 1] = 0;
+      for (int j = 0; j < ecLen; ++j) {
+        ecc[j] = static_cast<uint8_t>(ecc[j] ^ gfMul(gen[j + 1], factor));
+      }
+    }
+
+    uint8_t codewords[134];
+    std::memcpy(codewords, data, static_cast<size_t>(dataLen));
+    std::memcpy(codewords + dataLen, ecc, static_cast<size_t>(ecLen));
+
+    drawFinder(0, 0);
+    drawFinder(_size - 7, 0);
+    drawFinder(0, _size - 7);
+    if (_version >= 2) {
+      const int last = spec->align;
+      const int centers[2] = {6, last};
+      for (int cy : centers) {
+        for (int cx : centers) {
+          const bool overlapsFinder =
+              (cx <= 8 && cy <= 8) ||
+              (cx <= 8 && cy >= _size - 9) ||
+              (cx >= _size - 9 && cy <= 8);
+          if (!overlapsFinder) {
+            drawAlignment(cx, cy);
+          }
+        }
+      }
+    }
+    for (int i = 8; i < _size - 8; ++i) {
+      setFunc(i, 6, (i % 2) == 0);
+      setFunc(6, i, (i % 2) == 0);
+    }
+    setFunc(8, 4 * _version + 9, true);
+
+    for (int i = 0; i <= 8; ++i) {
+      if (i != 6) {
+        _isFunc[8][i] = true;
+        _isFunc[i][8] = true;
+      }
+    }
+    for (int i = _size - 8; i < _size; ++i) {
+      _isFunc[8][i] = true;
+      _isFunc[i][8] = true;
+    }
+
+    int bitIdx = 0;
+    const int totalBits = (dataLen + ecLen) * 8;
+    for (int right = _size - 1; right >= 1; right -= 2) {
+      if (right == 6) right = 5;
+      for (int vert = 0; vert < _size; ++vert) {
+        int y = (((right + 1) & 2) == 0) ? (_size - 1 - vert) : vert;
+        for (int j = 0; j < 2; ++j) {
+          int x = right - j;
+          if (_isFunc[y][x]) continue;
+          bool dark = false;
+          if (bitIdx < totalBits) {
+            dark = ((codewords[bitIdx >> 3] >> (7 - (bitIdx & 7))) & 1u) != 0;
+            ++bitIdx;
+          }
+          if (((x + y) & 1) == 0) {
+            dark = !dark;
+          }
+          _modules[y][x] = dark ? 1 : 0;
+        }
+      }
+    }
+
+    static constexpr uint16_t kFormatBits = 0x77C4;
+    auto fmtBit = [](int idx) -> uint8_t {
+      return ((kFormatBits >> idx) & 1u) ? 1 : 0;
+    };
+    for (int i = 0; i <= 5; ++i) {
+      _modules[8][i] = fmtBit(14 - i);
+    }
+    _modules[8][7] = fmtBit(8);
+    _modules[8][8] = fmtBit(7);
+    _modules[7][8] = fmtBit(6);
+    for (int i = 0; i <= 5; ++i) {
+      _modules[5 - i][8] = fmtBit(5 - i);
+    }
+    for (int i = 0; i < 7; ++i) {
+      _modules[_size - 1 - i][8] = fmtBit(14 - i);
+    }
+    for (int i = 0; i < 8; ++i) {
+      _modules[8][_size - 8 + i] = fmtBit(7 - i);
+    }
+    return true;
+  }
+
+  bool GetModule(int x, int y) const {
+    if (x < 0 || x >= _size || y < 0 || y >= _size) return false;
+    return _modules[y][x] != 0;
+  }
+
+  int Size() const { return _size; }
+
+private:
+  struct VersionSpec {
+    int version;
+    int size;
+    int dataCodewords;
+    int ecCodewords;
+    int align;
+    int byteCapacity;
+  };
+  int _size = 0;
+  int _version = 0;
+  uint8_t _modules[kMaxSize][kMaxSize];
+  bool _isFunc[kMaxSize][kMaxSize];
+
+  static uint8_t gfMul(uint8_t a, uint8_t b) {
+    uint8_t r = 0;
+    for (int i = 0; i < 8; ++i) {
+      if (b & 1u) r ^= a;
+      bool hi = (a & 0x80u) != 0;
+      a = static_cast<uint8_t>(a << 1);
+      if (hi) a ^= 0x1Du;
+      b >>= 1;
+    }
+    return r;
+  }
+
+  void setFunc(int x, int y, bool dark) {
+    if (x < 0 || x >= _size || y < 0 || y >= _size) return;
+    _modules[y][x] = dark ? 1 : 0;
+    _isFunc[y][x] = true;
+  }
+
+  void drawFinder(int ox, int oy) {
+    for (int dy = -1; dy <= 7; ++dy) {
+      for (int dx = -1; dx <= 7; ++dx) {
+        int x = ox + dx;
+        int y = oy + dy;
+        if (x < 0 || x >= _size || y < 0 || y >= _size) continue;
         bool inOuter = (dx >= 0 && dx <= 6 && dy >= 0 && dy <= 6);
         bool dark = inOuter && (dx == 0 || dx == 6 || dy == 0 || dy == 6 ||
                                 (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4));

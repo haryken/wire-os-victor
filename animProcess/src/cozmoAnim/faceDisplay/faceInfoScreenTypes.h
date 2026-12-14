@@ -49,6 +49,7 @@ enum class ScreenName : uint8_t {
   AlexaPairingFailed,  // server error (has timeout)
   ToggleMute, // Quick animation to show change in microphone mute state
   WebQR,      // QR code for http://<ip>:8080 web UI (double-press off charger)
+  WifiQR,     // QR code to join the setup hotspot (triple-press off charger, no home network)
   ToF,
   Kercre123,
   

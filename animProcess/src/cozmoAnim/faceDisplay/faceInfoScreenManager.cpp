@@ -45,6 +45,7 @@
 #include "clad/robotInterface/messageRobotToEngine_sendAnimToEngine_helper.h"
 
 #include "json/json.h"
+#include <fstream>
 #include "osState/osState.h"
 #include "osState/wallTime.h"
 #include "opencv2/highgui.hpp"
@@ -239,6 +240,7 @@ void FaceInfoScreenManager::Init(Anim::AnimContext* context, Anim::AnimationStre
   ADD_SCREEN(AlexaPairingExpired, AlexaPairingExpired);
   ADD_SCREEN(ToggleMute, ToggleMute);
   ADD_SCREEN(WebQR, None);
+  ADD_SCREEN(WifiQR, None);
   ADD_SCREEN(AlexaNotification, AlexaNotification);
   
   if (hideSpecialDebugScreens) {
@@ -425,6 +427,12 @@ void FaceInfoScreenManager::Init(Anim::AnimContext* context, Anim::AnimationStre
   };
   SET_ENTER_ACTION(WebQR, webQREnterAction);
   SET_TIMEOUT(WebQR, 30.f, None);
+
+  auto wifiQREnterAction = [this]() {
+    DrawWifiQR();
+  };
+  SET_ENTER_ACTION(WifiQR, wifiQREnterAction);
+  SET_TIMEOUT(WifiQR, 45.f, None);
   
   // === AlexaNotification ===
   auto alexaNotification = [this]() {
@@ -942,12 +950,17 @@ void FaceInfoScreenManager::CheckForButtonEvent(const bool buttonPressed,
                                                 bool& buttonPressedEvent,
                                                 bool& buttonReleasedEvent,
                                                 bool& singlePressDetected, 
-                                                bool& doublePressDetected)
+                                                bool& doublePressDetected,
+                                                bool& triplePressDetected,
+                                                bool deferDoublePress)
 {
   static u32  lastPressTime_ms   = 0;
   static bool singlePressPending = false;
   static bool doublePressPending = false;
   static bool buttonWasPressed   = false;
+  static bool waitingForThird    = false;
+  static bool triplePressPending = false;
+  static u32  secondPressTime_ms = 0;
 
   // Whether or not the shutdown message was already sent
   static bool shutdownSent       = false;
@@ -957,30 +970,55 @@ void FaceInfoScreenManager::CheckForButtonEvent(const bool buttonPressed,
   buttonWasPressed = buttonPressed;
   singlePressDetected = false;
   doublePressDetected = false;
+  triplePressDetected = false;
 
   // The maximum amount of time allowed between button releases
   // to register as a double press
   static const u32 kDoublePressWindow_ms   = 700;
+  static const u32 kTriplePressWindow_ms   = 900;
 
   const u32  curTime_ms         = BaseStationTimer::getInstance()->GetCurrentTimeStamp();
   const bool mightBeDoublePress = (lastPressTime_ms > 0) && (curTime_ms - lastPressTime_ms < kDoublePressWindow_ms);
+  const bool mightBeTriplePress = waitingForThird && (curTime_ms - secondPressTime_ms < kTriplePressWindow_ms);
 
   if (buttonPressedEvent) {
-    if (mightBeDoublePress) {
+    if (mightBeTriplePress) {
+      waitingForThird = false;
+      triplePressPending = true;
+      lastPressTime_ms = 0;
+    } else if (mightBeDoublePress) {
       lastPressTime_ms = 0;
       doublePressPending = true;
+      secondPressTime_ms = curTime_ms;
+      waitingForThird = false;
     } else {
+      if (waitingForThird) {
+        waitingForThird = false;
+        doublePressDetected = true;
+      }
       lastPressTime_ms = curTime_ms;
+      triplePressPending = false;
     }
     singlePressPending = false;
   } else if (buttonReleasedEvent) {
-    if (lastPressTime_ms > 0) {
+    if (triplePressPending) {
+      triplePressPending = false;
+      triplePressDetected = true;
+    } else if (lastPressTime_ms > 0) {
       singlePressPending = true;
     } else if (doublePressPending) {
       doublePressPending = false;
-      doublePressDetected = true;
+      if (deferDoublePress) {
+        waitingForThird = true;
+      } else {
+        doublePressDetected = true;
+      }
     }
     shutdownSent = false;
+  } else if (waitingForThird && !buttonPressed &&
+             (curTime_ms - secondPressTime_ms >= kTriplePressWindow_ms)) {
+    waitingForThird = false;
+    doublePressDetected = true;
   } else if (singlePressPending && !mightBeDoublePress) {
     lastPressTime_ms = 0;
     singlePressPending = false;
@@ -1000,6 +1038,9 @@ void FaceInfoScreenManager::CheckForButtonEvent(const bool buttonPressed,
     singlePressDetected = false;
     doublePressPending  = false;
     doublePressDetected = false;
+    waitingForThird     = false;
+    triplePressPending  = false;
+    triplePressDetected = false;
     shutdownSent        = true;
   }
   
@@ -1026,17 +1067,19 @@ void FaceInfoScreenManager::ResetObservedHeadAndLiftAngles()
 void FaceInfoScreenManager::ProcessMenuNavigation(const RobotState& state)
 {
   const bool buttonIsPressed = static_cast<bool>(state.status & (uint32_t)RobotStatusFlag::IS_BUTTON_PRESSED);
+  const bool isOnCharger = static_cast<bool>(state.status & (uint32_t)RobotStatusFlag::IS_ON_CHARGER);
   bool buttonPressedEvent;
   bool buttonReleasedEvent;
   bool singlePressDetected;
   bool doublePressDetected;
+  bool triplePressDetected;
   CheckForButtonEvent(buttonIsPressed, 
                       buttonPressedEvent, 
                       buttonReleasedEvent, 
                       singlePressDetected, 
-                      doublePressDetected);
-
-  const bool isOnCharger = static_cast<bool>(state.status & (uint32_t)RobotStatusFlag::IS_ON_CHARGER);
+                      doublePressDetected,
+                      triplePressDetected,
+                      !isOnCharger);
 
   const ScreenName currScreenName = GetCurrScreenName();
 
@@ -1072,7 +1115,7 @@ void FaceInfoScreenManager::ProcessMenuNavigation(const RobotState& state)
         alexa->CancelPendingAlexaAuth("BUTTON_PRESS");
       }
       EnableAlexaScreen(ScreenName::None,"","");
-    } else if (currScreenName == ScreenName::WebQR) {
+    } else if (currScreenName == ScreenName::WebQR || currScreenName == ScreenName::WifiQR) {
       SetScreen(ScreenName::None);
     } else if (currScreenName == ScreenName::None) {
       // Fake trigger word on single press
@@ -1096,12 +1139,23 @@ void FaceInfoScreenManager::ProcessMenuNavigation(const RobotState& state)
       SetScreen(ScreenName::Pairing);
     }
   }
+  else if(triplePressDetected &&
+          !isOnCharger &&
+          _engineLoaded &&
+          CanEnterPairingFromScreen(currScreenName))
+  {
+    if (currScreenName == ScreenName::WifiQR) {
+      SetScreen(ScreenName::None);
+    } else {
+      SetScreen(ScreenName::WifiQR);
+    }
+  }
   else if(doublePressDetected &&
           !isOnCharger && // while user-facing instructions may say "pick up the robot and double press," it's really just off charger
           _engineLoaded &&
           CanEnterPairingFromScreen(currScreenName))
   {
-    if (currScreenName == ScreenName::WebQR) {
+    if (currScreenName == ScreenName::WebQR || currScreenName == ScreenName::WifiQR) {
       SetScreen(ScreenName::None);
     } else {
       SetScreen(ScreenName::WebQR);
@@ -2066,6 +2120,104 @@ void FaceInfoScreenManager::DrawWebQR()
 
   FaceDisplay::getInstance()->DrawToFaceDebug(*_scratchDrawingImg);
 }
+
+void FaceInfoScreenManager::DrawWifiQR()
+{
+  OSState* osstate = OSState::getInstance();
+  std::string ip = (osstate != nullptr) ? osstate->GetIPAddress(true) : "";
+
+  _scratchDrawingImg->FillWith(0);
+
+  std::string apSsid;
+  {
+    std::ifstream apFile("/run/wireos-setup-ap");
+    if (apFile.good()) {
+      std::getline(apFile, apSsid);
+      while (!apSsid.empty() && (apSsid.back() == '\r' || apSsid.back() == '\n' || apSsid.back() == ' ')) {
+        apSsid.pop_back();
+      }
+    }
+  }
+
+  const bool setupApOn = !apSsid.empty() || std::ifstream("/run/wireos-setup-ap").good();
+  const bool noHomeNetwork = setupApOn || ip.empty() || ip == "0.0.0.0" || ip == "NO_IP" ||
+                             ip == "192.168.4.1" || ip.compare(0, 7, "169.254") == 0;
+  if (!noHomeNetwork) {
+    DrawTextOnScreen({"WIFI OK", ip, "Dang co mang", "Press to exit"},
+                     NamedColors::WHITE, NamedColors::BLACK);
+    return;
+  }
+
+  std::string ssid = apSsid;
+  if (ssid.empty() && osstate != nullptr) {
+    ssid = osstate->GetRobotName();
+  }
+  if (ssid.empty()) {
+    ssid = "Vector";
+  }
+
+  std::string escaped;
+  escaped.reserve(ssid.size() * 2);
+  for (char ch : ssid) {
+    if (ch == '\\' || ch == ';' || ch == ',' || ch == ':' || ch == '"') {
+      escaped.push_back('\\');
+    }
+    escaped.push_back(ch);
+  }
+  const std::string payload = "WIFI:T:nopass;S:" + escaped + ";;";
+
+  WebQrCode qr;
+  if (!qr.Encode(payload)) {
+    DrawTextOnScreen({"JOIN WIFI", ssid, "No password", "Press to exit"},
+                     NamedColors::WHITE, NamedColors::BLACK);
+    return;
+  }
+
+  constexpr int kQuiet = 2;
+  const int totalMods = qr.Size() + kQuiet * 2;
+  int scale = 1;
+  while ((scale + 1) * totalMods <= FACE_DISPLAY_HEIGHT && (scale + 1) * totalMods <= FACE_DISPLAY_WIDTH) {
+    ++scale;
+  }
+  const int qrPx = totalMods * scale;
+  const int ox = 2;
+  const int oy = (FACE_DISPLAY_HEIGHT - qrPx) / 2;
+
+  _scratchDrawingImg->DrawFilledRect(
+    Rectangle<f32>(static_cast<f32>(ox), static_cast<f32>(oy),
+                   static_cast<f32>(qrPx), static_cast<f32>(qrPx)),
+    NamedColors::WHITE);
+
+  for (int y = 0; y < qr.Size(); ++y) {
+    for (int x = 0; x < qr.Size(); ++x) {
+      if (qr.GetModule(x, y)) {
+        const f32 px = static_cast<f32>(ox + (x + kQuiet) * scale);
+        const f32 py = static_cast<f32>(oy + (y + kQuiet) * scale);
+        _scratchDrawingImg->DrawFilledRect(
+          Rectangle<f32>(px, py, static_cast<f32>(scale), static_cast<f32>(scale)),
+          NamedColors::BLACK);
+      }
+    }
+  }
+
+  const f32 tx = static_cast<f32>(ox + qrPx + 4);
+  if (tx < static_cast<f32>(FACE_DISPLAY_WIDTH - 28)) {
+    _scratchDrawingImg->DrawText(Point2f(tx, 18.f), "JOIN", NamedColors::CYAN, 0.40f);
+    _scratchDrawingImg->DrawText(Point2f(tx, 36.f), "WIFI", NamedColors::CYAN, 0.40f);
+    std::string line = ssid;
+    if (line.size() > 10) {
+      line = line.substr(0, 10);
+    }
+    _scratchDrawingImg->DrawText(Point2f(tx, 56.f), line, NamedColors::WHITE, 0.32f);
+    if (ssid.size() > 10) {
+      std::string rest = ssid.substr(10, 10);
+      _scratchDrawingImg->DrawText(Point2f(tx, 70.f), rest, NamedColors::WHITE, 0.32f);
+    }
+    _scratchDrawingImg->DrawText(Point2f(tx, 86.f), "Exit", NamedColors::DARKGRAY, 0.30f);
+  }
+
+  FaceDisplay::getInstance()->DrawToFaceDebug(*_scratchDrawingImg);
+}
   
 void FaceInfoScreenManager::StartAlexaNotification()
 {
@@ -2196,6 +2348,7 @@ bool FaceInfoScreenManager::CanEnterPairingFromScreen( const ScreenName& screenN
     case ScreenName::AlexaPairingExpired:
     case ScreenName::ToggleMute:
     case ScreenName::WebQR:
+    case ScreenName::WifiQR:
     case ScreenName::AlexaNotification:
       return true;
     default:
@@ -2225,6 +2378,7 @@ bool FaceInfoScreenManager::ScreenNeedsWait(const ScreenName& screenName) const
     case ScreenName::AlexaPairingExpired:
     case ScreenName::ToggleMute:
     case ScreenName::WebQR:
+    case ScreenName::WifiQR:
     case ScreenName::AlexaNotification:
       return true;
     default:

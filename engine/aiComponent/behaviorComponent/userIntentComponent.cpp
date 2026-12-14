@@ -250,12 +250,23 @@ namespace {
 constexpr const char* kAISelfControlPendingPath = "/run/vic-cloud/ai-self-control-pending";
 constexpr const char* kIntentDonePath           = "/run/vic-cloud/intent-done";
 
+bool tagStrEqualsSilence(UserIntentTag userIntent)
+{
+  const char* tagStr = UserIntentTagToString(userIntent);
+  return tagStr != nullptr && std::string(tagStr) == "silence";
+}
+
 void SignalAISelfControlDoneIfArmed(UserIntentTag userIntent)
 {
   if (userIntent == UserIntentTag::INVALID) {
     return;
   }
   if (!Util::FileUtils::FileExists(kAISelfControlPendingPath)) {
+    return;
+  }
+  // Silence timeout can deactivate while a self-control is still running.
+  // Keep the pending arm so the real action can still signal completion.
+  if (tagStrEqualsSilence(userIntent)) {
     return;
   }
   const char* tagStr = UserIntentTagToString(userIntent);
