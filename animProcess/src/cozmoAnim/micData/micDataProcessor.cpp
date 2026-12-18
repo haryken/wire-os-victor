@@ -39,6 +39,7 @@
 #include "clad/robotInterface/messageRobotToEngine_sendAnimToEngine_helper.h"
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <ctime>
 #include <list>
 #include <sched.h>
@@ -58,15 +59,25 @@ namespace {
   
 #define LOG_CHANNEL "Microphones"
 
-// WireOS Control: when /run/wired/listen_mic exists, tap processed mono mic PCM
-// to /run/wired/mic.sock for wired → phone speaker (robot → human duplex).
-void MaybeSendWiredListenMic(const AudioUtil::AudioSample* mono, uint32_t nSamples)
+// WireOS Control: when /run/wired/listen_mic exists, tap mic PCM to
+// /run/wired/mic.sock for wired → browser speaker.
+// Flag contents:
+//   "mono" / "1" / empty → processed SE mono (Nghe robot)
+//   "0"|"1"|"2"|"3"      → raw planar channel N only (mic test), +DC/gain
+void MaybeSendWiredListenMic(const AudioUtil::AudioSample* mono,
+                             const AudioUtil::AudioSample* rawPlanar,
+                             uint32_t nSamples)
 {
   static int fd = -1;
   static bool haveAddr = false;
   static sockaddr_un addr{};
+  static int cachedChannel = -1; // -1 = mono
+  static uint32_t refreshCounter = 0;
+  static AudioUtil::AudioSample chBuf[kSamplesPerBlockPerChannel];
+  static int bias = 0;
+  static int biasChannel = -2;
 
-  if (mono == nullptr || nSamples == 0) {
+  if (nSamples == 0 || nSamples > kSamplesPerBlockPerChannel) {
     return;
   }
   if (access("/run/wired/listen_mic", F_OK) != 0) {
@@ -74,8 +85,40 @@ void MaybeSendWiredListenMic(const AudioUtil::AudioSample* mono, uint32_t nSampl
       close(fd);
       fd = -1;
     }
+    cachedChannel = -1;
+    biasChannel = -2;
     return;
   }
+
+  // Re-read channel selection every chunk (tiny file) so test never sticks on mono.
+  ++refreshCounter;
+  {
+    int ch = -1;
+    const int rfd = open("/run/wired/listen_mic", O_RDONLY | O_CLOEXEC);
+    if (rfd >= 0) {
+      char buf[16] = {};
+      const ssize_t n = read(rfd, buf, sizeof(buf) - 1);
+      close(rfd);
+      if (n > 0) {
+        // First non-space char: digit 0-3 → channel, else mono.
+        for (ssize_t i = 0; i < n; ++i) {
+          const char c = buf[i];
+          if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+            continue;
+          }
+          if (c >= '0' && c <= '3') {
+            ch = c - '0';
+          }
+          break;
+        }
+      }
+    }
+    if (ch != cachedChannel) {
+      cachedChannel = ch;
+      biasChannel = -2; // reset DC tracker on channel change
+    }
+  }
+
   if (fd < 0) {
     fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
     if (fd < 0) {
@@ -92,8 +135,68 @@ void MaybeSendWiredListenMic(const AudioUtil::AudioSample* mono, uint32_t nSampl
     std::strncpy(addr.sun_path, "/run/wired/mic.sock", sizeof(addr.sun_path) - 1);
     haveAddr = true;
   }
+
+  const AudioUtil::AudioSample* out = mono;
+  if (cachedChannel >= 0 && cachedChannel < static_cast<int>(kNumInputChannels) && rawPlanar != nullptr) {
+    // Planar layout from body: [ch0 x N][ch1 x N][ch2 x N][ch3 x N]
+    const AudioUtil::AudioSample* src = rawPlanar + (cachedChannel * nSamples);
+    if (biasChannel != cachedChannel) {
+      bias = static_cast<int>(src[0]) << 10;
+      biasChannel = cachedChannel;
+    }
+    constexpr int iirCoefPower = 10;
+    constexpr int iirMult = 1023;
+    for (uint32_t i = 0; i < nSamples; ++i) {
+      bias = ((bias * iirMult) >> iirCoefPower) + src[i];
+      int s = src[i] - (bias >> iirCoefPower);
+      s <<= 3; // gain x8 — same as NoProcessingSingleMic
+      if (s > 32767) s = 32767;
+      if (s < -32768) s = -32768;
+      chBuf[i] = static_cast<AudioUtil::AudioSample>(s);
+    }
+    out = chBuf;
+
+    // Live proof file: RMS of all 4 raw channels + selected. Polled by :8080 Test micro.
+    // Format: sel=N rms0=.. rms1=.. rms2=.. rms3=.. play=..
+    if ((refreshCounter % 10) == 0) {
+      uint64_t sumSq[kNumInputChannels] = {};
+      for (uint32_t ch = 0; ch < kNumInputChannels; ++ch) {
+        const AudioUtil::AudioSample* p = rawPlanar + (ch * nSamples);
+        for (uint32_t i = 0; i < nSamples; ++i) {
+          const int32_t v = p[i];
+          sumSq[ch] += static_cast<uint64_t>(v * v);
+        }
+      }
+      uint64_t playSq = 0;
+      for (uint32_t i = 0; i < nSamples; ++i) {
+        const int32_t v = chBuf[i];
+        playSq += static_cast<uint64_t>(v * v);
+      }
+      char line[160];
+      const int n = snprintf(
+          line, sizeof(line),
+          "sel=%d rms0=%u rms1=%u rms2=%u rms3=%u play=%u\n",
+          cachedChannel,
+          static_cast<unsigned>(sumSq[0] / nSamples),
+          static_cast<unsigned>(sumSq[1] / nSamples),
+          static_cast<unsigned>(sumSq[2] / nSamples),
+          static_cast<unsigned>(sumSq[3] / nSamples),
+          static_cast<unsigned>(playSq / nSamples));
+      if (n > 0) {
+        const int wfd = open("/run/wired/mic_ch_rms",
+                             O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        if (wfd >= 0) {
+          (void)write(wfd, line, static_cast<size_t>(n));
+          close(wfd);
+        }
+      }
+    }
+  } else if (mono == nullptr) {
+    return;
+  }
+
   const ssize_t bytes = static_cast<ssize_t>(nSamples * sizeof(AudioUtil::AudioSample));
-  (void)sendto(fd, mono, static_cast<size_t>(bytes), MSG_DONTWAIT,
+  (void)sendto(fd, out, static_cast<size_t>(bytes), MSG_DONTWAIT,
                reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
 }
 #define CONSOLE_GROUP "MicData"
@@ -488,8 +591,8 @@ void MicDataProcessor::ProcessRawAudio(RobotTimeStamp_t timestamp,
     robotStatus,
     robotAngle);
 
-  // WireOS: optional live tap of processed mono → wired Control "Nghe robot"
-  MaybeSendWiredListenMic(nextSample.audioBlock.data(), kSamplesPerBlockPerChannel);
+  // WireOS: optional live tap → wired Control ("Nghe robot" mono, or mic-test channel)
+  MaybeSendWiredListenMic(nextSample.audioBlock.data(), audioChunk, kSamplesPerBlockPerChannel);
 
   // Feed the samples to the beat detector. Optionally either use a raw single channel (the first quarter of the
   // un-interleaved audio block) or the processed audio block
