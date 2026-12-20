@@ -168,6 +168,11 @@ private:
 
   bool _selfTestRunning = false;
 
+  // Hands-up READY ends the engine intent and turns WorkingOnIt off. Hold that
+  // flash until /run/vic-cloud/hands-up-round is removed at hands_up_complete.
+  void HoldHandsUpRoundLights();
+  bool _handsUpLightsHeld = false;
+
 };
 
 }

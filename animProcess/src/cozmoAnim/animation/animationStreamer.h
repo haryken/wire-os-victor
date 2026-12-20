@@ -400,6 +400,10 @@ namespace Anim {
 
     static void GetStreamableFace(const Anim::AnimContext* context, const ProceduralFace& procFace, Vision::ImageRGB565& outImage);
     void BufferFaceToSend(Vision::ImageRGB565& image);
+    // Hands-up / eye FX: keep ProceduralFace live and paint non-black FX pixels on top.
+    void ApplyFaceFxOverlay(Vision::ImageRGB565& faceImg, bool& haveFaceToSend);
+    bool FaceFxOverlayRequested() const;
+    void StoreFaceFxOverlay();
 
   #if ANKI_DEV_CHEATS
     void UpdateCaptureFace(const Vision::ImageRGB565& faceImg565);

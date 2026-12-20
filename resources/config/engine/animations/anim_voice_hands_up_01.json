@@ -1,0 +1,74 @@
+{
+  "anim_voice_hands_up_01": [
+    {
+      "Name": "LiftHeightKeyFrame",
+      "triggerTime_ms": 0,
+      "durationTime_ms": 450,
+      "heightVariability_mm": 0,
+      "height_mm": 0.0
+    },
+    {
+      "Name": "LiftHeightKeyFrame",
+      "triggerTime_ms": 450,
+      "durationTime_ms": 400,
+      "heightVariability_mm": 0,
+      "height_mm": 92.0
+    },
+    {
+      "Name": "LiftHeightKeyFrame",
+      "triggerTime_ms": 850,
+      "durationTime_ms": 4150,
+      "heightVariability_mm": 0,
+      "height_mm": 92.0
+    },
+    {
+      "Name": "HeadAngleKeyFrame",
+      "triggerTime_ms": 0,
+      "durationTime_ms": 400,
+      "angleVariability_deg": 0,
+      "angle_deg": 10.0
+    },
+    {
+      "Name": "HeadAngleKeyFrame",
+      "triggerTime_ms": 400,
+      "durationTime_ms": 3600,
+      "angleVariability_deg": 0,
+      "angle_deg": 22.0
+    },
+    {
+      "Name": "HeadAngleKeyFrame",
+      "triggerTime_ms": 4000,
+      "durationTime_ms": 500,
+      "angleVariability_deg": 0,
+      "angle_deg": 5.0
+    },
+    {
+      "Name": "BodyMotionKeyFrame",
+      "triggerTime_ms": 1200,
+      "durationTime_ms": 350,
+      "speed": 35.0,
+      "radius_mm": "TURN_IN_PLACE"
+    },
+    {
+      "Name": "BodyMotionKeyFrame",
+      "triggerTime_ms": 1700,
+      "durationTime_ms": 350,
+      "speed": -35.0,
+      "radius_mm": "TURN_IN_PLACE"
+    },
+    {
+      "Name": "BodyMotionKeyFrame",
+      "triggerTime_ms": 2200,
+      "durationTime_ms": 350,
+      "speed": 30.0,
+      "radius_mm": "TURN_IN_PLACE"
+    },
+    {
+      "Name": "BodyMotionKeyFrame",
+      "triggerTime_ms": 2700,
+      "durationTime_ms": 350,
+      "speed": -30.0,
+      "radius_mm": "TURN_IN_PLACE"
+    }
+  ]
+}

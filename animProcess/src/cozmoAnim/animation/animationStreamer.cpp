@@ -39,6 +39,9 @@
 #include "util/string/stringUtils.h"
 #include "webServerProcess/src/webService.h"
 
+#include <cstdio>
+#include <unistd.h>
+
 #include "clad/robotInterface/messageRobotToEngine.h"
 #include "clad/robotInterface/messageEngineToRobot.h"
 #include "clad/robotInterface/messageRobotToEngine_sendAnimToEngine_helper.h"
@@ -743,8 +746,10 @@ namespace Anim {
 
     if (_faceImageRGBChunksReceivedBitMask == kAllFaceImageRGBChunksReceivedMask) {
       auto* img = new Vision::ImageRGBA(FACE_DISPLAY_HEIGHT, FACE_DISPLAY_WIDTH);
-      img->SetFromRGB565(_faceImageRGB565);
-      auto handle = std::make_shared<Vision::SpriteWrapper>(img);
+      // During a hands-up round the RGB frame is FX only. Showing it as a full
+      // face paints the OLED black and drops the eyes until overlay starts.
+      const bool handsUpRound = access("/run/vic-cloud/hands-up-round", F_OK) == 0;
+      if (FaceFxOverlayRequested() || handsUpRound) {
       //LOG_DEBUG("AnimationStreamer.Process_displayFaceImageRGBChunk.CompleteFaceReceived", "");
       EnableKeepFaceAlive(false, msg.duration_ms);
       const bool overrideAllSpritesToEyeHue = false;
@@ -1180,6 +1185,96 @@ namespace Anim {
                    faceImg565.GetNumRows() == FACE_DISPLAY_HEIGHT,
                    "AnimationStreamer.BufferFaceToSend.InvalidImageSize",
                    "Got %d x %d. Expected %d x %d",
+  bool AnimationStreamer::FaceFxOverlayRequested() const
+  {
+    return access("/run/vic-cloud/face-fx-overlay", F_OK) == 0;
+  }
+
+  void AnimationStreamer::StoreFaceFxOverlay()
+  {
+    if (_faceFxOverlay.IsEmpty()) {
+      _faceFxOverlay.Allocate(FACE_DISPLAY_HEIGHT, FACE_DISPLAY_WIDTH);
+    }
+    for (s32 y = 0; y < FACE_DISPLAY_HEIGHT; ++y) {
+      const Vision::PixelRGB565* src = _faceImageRGB565.GetRow(y);
+      Vision::PixelRGB565* dst = _faceFxOverlay.GetRow(y);
+      for (s32 x = 0; x < FACE_DISPLAY_WIDTH; ++x) {
+        dst[x] = src[x];
+      }
+    }
+    _faceFxOverlayValid = true;
+  }
+
+  void AnimationStreamer::ApplyFaceFxOverlay(Vision::ImageRGB565& faceImg, bool& haveFaceToSend)
+  {
+    if (!FaceFxOverlayRequested()) {
+      if (_faceFxOverlayValid) {
+        // Overlay just ended. Lower-lift has no face track, so put live eyes back.
+        ProceduralFace face;
+        face.Reset();
+        GetStreamableFace(_context, face, faceImg);
+        haveFaceToSend = true;
+      }
+      _faceFxOverlayValid = false;
+      return;
+    }
+
+    // Draw the live ProceduralFace, then shift it by the dodge/squint pose.
+    // Hue and saturation stay whatever the robot is currently using.
+    ProceduralFace face;
+    face.Reset();
+
+    float leftOx = 0.f, leftOy = 0.f, leftSquash = 1.f;
+    float rightOx = 0.f, rightOy = 0.f, rightSquash = 1.f;
+    int leftVis = 1, rightVis = 1;
+    FILE* pose = std::fopen("/run/vic-cloud/face-fx-pose", "r");
+    if (pose != nullptr) {
+      if (std::fscanf(pose, "%f %f %f %d %f %f %f %d",
+                      &leftOx, &leftOy, &leftSquash, &leftVis,
+                      &rightOx, &rightOy, &rightSquash, &rightVis) != 8) {
+        leftOx = leftOy = rightOx = rightOy = 0.f;
+        leftSquash = rightSquash = 1.f;
+        leftVis = rightVis = 1;
+      }
+      std::fclose(pose);
+    }
+
+    auto applyEye = [&face](ProceduralFace::WhichEye eye, float ox, float oy, float squash, int vis) {
+      face.SetParameter(eye, ProceduralFace::Parameter::EyeCenterX,
+                        face.GetParameter(eye, ProceduralFace::Parameter::EyeCenterX) + ox);
+      face.SetParameter(eye, ProceduralFace::Parameter::EyeCenterY,
+                        face.GetParameter(eye, ProceduralFace::Parameter::EyeCenterY) + oy);
+      if (!vis) {
+        face.SetParameter(eye, ProceduralFace::Parameter::EyeScaleX, 0.f);
+        face.SetParameter(eye, ProceduralFace::Parameter::EyeScaleY, 0.f);
+        return;
+      }
+      if (squash < 0.15f) {
+        squash = 0.15f;
+      }
+      face.SetParameter(eye, ProceduralFace::Parameter::EyeScaleY,
+                        face.GetParameter(eye, ProceduralFace::Parameter::EyeScaleY) * squash);
+    };
+    applyEye(ProceduralFace::WhichEye::Left, leftOx, leftOy, leftSquash, leftVis);
+    applyEye(ProceduralFace::WhichEye::Right, rightOx, rightOy, rightSquash, rightVis);
+
+    GetStreamableFace(_context, face, faceImg);
+
+    if (_faceFxOverlayValid) {
+      for (s32 y = 0; y < FACE_DISPLAY_HEIGHT; ++y) {
+        const Vision::PixelRGB565* fx = _faceFxOverlay.GetRow(y);
+        Vision::PixelRGB565* dst = faceImg.GetRow(y);
+        for (s32 x = 0; x < FACE_DISPLAY_WIDTH; ++x) {
+          // Black is transparent so the live eye shows through.
+          if (fx[x].GetValue() != 0) {
+            dst[x] = fx[x];
+          }
+        }
+      }
+    }
+    haveFaceToSend = true;
+  }
+
                    faceImg565.GetNumCols(), faceImg565.GetNumRows(),
                    FACE_DISPLAY_WIDTH, FACE_DISPLAY_HEIGHT);
 
@@ -1876,6 +1971,9 @@ namespace Anim {
     // Send animState message
     if (--_numTicsToSendAnimState == 0)
     {
+    // Live eyes + FX overlay must win over the face extracted above.
+    ApplyFaceFxOverlay(messageWrapper.faceImg, messageWrapper.haveFaceToSend);
+
       AnimationState msg;
       msg.lockedTracks             = _lockedTracks;
       msg.tracksInUse              = _tracksInUse;

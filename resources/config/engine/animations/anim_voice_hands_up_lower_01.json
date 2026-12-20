@@ -1,0 +1,18 @@
+{
+  "anim_voice_hands_up_lower_01": [
+    {
+      "Name": "LiftHeightKeyFrame",
+      "triggerTime_ms": 0,
+      "durationTime_ms": 500,
+      "heightVariability_mm": 0,
+      "height_mm": 0.0
+    },
+    {
+      "Name": "HeadAngleKeyFrame",
+      "triggerTime_ms": 0,
+      "durationTime_ms": 400,
+      "angleVariability_deg": 0,
+      "angle_deg": 5.0
+    }
+  ]
+}

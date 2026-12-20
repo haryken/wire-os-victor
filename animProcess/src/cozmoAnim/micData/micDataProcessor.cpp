@@ -37,6 +37,7 @@
 #include "util/math/math.h"
 #include "util/threading/threadPriority.h"
 #include "clad/robotInterface/messageRobotToEngine_sendAnimToEngine_helper.h"
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -591,8 +592,8 @@ void MicDataProcessor::ProcessRawAudio(RobotTimeStamp_t timestamp,
     robotStatus,
     robotAngle);
 
-  // WireOS: optional live tap → wired Control ("Nghe robot" mono, or mic-test channel)
-  MaybeSendWiredListenMic(nextSample.audioBlock.data(), audioChunk, kSamplesPerBlockPerChannel);
+  // WireOS: optional live tap of processed mono → wired Control "Nghe robot"
+  MaybeSendWiredListenMic(nextSample.audioBlock.data(), kSamplesPerBlockPerChannel);
 
   // Feed the samples to the beat detector. Optionally either use a raw single channel (the first quarter of the
   // un-interleaved audio block) or the processed audio block
@@ -945,7 +946,9 @@ void MicDataProcessor::MaybeStartAmbientStream(const AudioUtil::AudioSample* sam
       access("/run/vic-cloud/xiaozhi-busy", F_OK) == 0 ||
       access("/run/xiaozhi-busy", F_OK) == 0 ||
       access("/run/vic-cloud/xiaozhi-relisten", F_OK) == 0 ||
-      access("/run/xiaozhi-relisten", F_OK) == 0) {
+      access("/run/xiaozhi-relisten", F_OK) == 0 ||
+      access("/run/vic-cloud/hands-up-round", F_OK) == 0 ||
+      access("/run/vic-cloud/dodge-gun-await-bang", F_OK) == 0) {
     _ambientHotFrames = 0;
     return;
   }
@@ -975,6 +978,116 @@ void MicDataProcessor::MaybeStartAmbientStream(const AudioUtil::AudioSample* sam
     }
   } else if (_ambientHotFrames > 0) {
     --_ambientHotFrames;
+  }
+}
+
+void MicDataProcessor::MaybeDetectDodgeGunBang(const AudioUtil::AudioSample* samples, size_t nSamples)
+{
+  static const char* kAwait = "/run/vic-cloud/dodge-gun-await-bang";
+  static const char* kBang  = "/run/vic-cloud/dodge-gun-bang";
+  static const char* kRms   = "/run/vic-cloud/dodge-gun-rms";
+  static int hotFrames = 0;
+  static double floorRms = 250.0;
+  static double maxRms = 0.0;
+  static int chunks = 0;
+  static int overFrames = 0;
+  static int bestRun = 0;
+  static bool sawAwait = false;
+  static bool fired = false;
+
+  if (access(kAwait, F_OK) != 0) {
+    hotFrames = 0;
+    maxRms = 0.0;
+    chunks = 0;
+    overFrames = 0;
+    bestRun = 0;
+    sawAwait = false;
+    fired = false;
+    floorRms = 250.0;
+    return;
+  }
+  if (samples == nullptr || nSamples == 0) {
+    return;
+  }
+
+  double sum = 0.0;
+  for (size_t i = 0; i < nSamples; ++i) {
+    const double s = static_cast<double>(samples[i]);
+    sum += s * s;
+  }
+  const double rms = std::sqrt(sum / static_cast<double>(nSamples));
+  if (rms > maxRms) {
+    maxRms = rms;
+  }
+  ++chunks;
+
+  // Microphones INFO is filtered on the robot, so the first await chunk and the
+  // bang itself use WARNING. Cloud also reads dodge-gun-rms while it waits.
+  if (!sawAwait) {
+    sawAwait = true;
+    PRINT_NAMED_WARNING("MicDataProcessor.DodgeGunAwait",
+                        "await bang — first rms %.0f speaker %d",
+                        rms, _isSpeakerActive ? 1 : 0);
+  }
+  // Same units as the old Xiaozhi bang listen (16 kHz s16le RMS).
+  // 2400 so a normal "bằng" is easier to catch. Do not raise this with floor×6:
+  // that climbed above the real spike and every await timed out.
+  constexpr double kAbsMin = 2400.0;
+  constexpr double kMinRMS = 1800.0;
+  constexpr int kNeedFrames = 1; // one 10ms chunk. Two chunks missed a short "bằng".
+  const double thresh = kAbsMin;
+  if (rms >= kAbsMin) {
+    ++overFrames;
+  }
+
+  if ((chunks % 5) == 0) {
+    FILE* rf = std::fopen(kRms, "w");
+    if (rf != nullptr) {
+      std::fprintf(rf, "rms=%.0f max=%.0f speaker=%d chunks=%d thresh=%.0f over=%d run=%d\n",
+                   rms, maxRms, _isSpeakerActive ? 1 : 0, chunks, thresh, overFrames, bestRun);
+      std::fclose(rf);
+    }
+  }
+
+  // Cloud deletes a bang written during the short settle. Allow another write
+  // if the file is gone, otherwise one early spike latches fired and the real
+  // bang never reaches cloud (listen ends peak=0).
+  if (fired && access(kBang, F_OK) == 0) {
+    return;
+  }
+  if (fired && access(kBang, F_OK) != 0) {
+    fired = false;
+    hotFrames = 0;
+  }
+
+  if (rms >= thresh) {
+    if (++hotFrames > bestRun) {
+      bestRun = hotFrames;
+    }
+    if (hotFrames >= kNeedFrames) {
+      hotFrames = 0;
+      fired = true;
+      FILE* f = std::fopen(kBang, "w");
+      if (f != nullptr) {
+        std::fprintf(f, "%.0f\n", rms);
+        std::fclose(f);
+        PRINT_NAMED_WARNING("MicDataProcessor.DodgeGunBang",
+                            "bang rms %.0f thresh %.0f max %.0f — wrote %s",
+                            rms, thresh, maxRms, kBang);
+      } else {
+        fired = false;
+        PRINT_NAMED_WARNING("MicDataProcessor.DodgeGunBangWriteFailed",
+                            "bang rms %.0f but could not write %s", rms, kBang);
+      }
+    }
+  } else {
+    hotFrames = 0;
+    if (rms < kMinRMS) {
+      floorRms = (0.9 * floorRms) + (0.1 * rms);
+      if (floorRms < 80.0) {
+        floorRms = 80.0;
+      }
+    }
   }
 }
 
@@ -1032,6 +1145,7 @@ void MicDataProcessor::ProcessTriggerLoop()
     }
 
     MaybeStartAmbientStream(processedAudio.data(), processedAudio.size());
+    MaybeDetectDodgeGunBang(processedAudio.data(), processedAudio.size());
 
     // Now we're done using this audio with the recognizer, so let it go
     {

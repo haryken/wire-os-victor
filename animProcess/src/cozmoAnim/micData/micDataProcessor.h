@@ -202,6 +202,8 @@ private:
   void ProcessTriggerLoop();
   // Walking hold: open a cloud stream on loud speech, without the listen behavior.
   void MaybeStartAmbientStream(const AudioUtil::AudioSample* samples, size_t nSamples);
+  // Hands-up Phase 2: detect a bang on always-on wake-word PCM without opening Xiaozhi.
+  void MaybeDetectDodgeGunBang(const AudioUtil::AudioSample* samples, size_t nSamples);
   
   void UpdateBeatDetector(const AudioUtil::AudioSample* const samples, const uint32_t nSamples);
   

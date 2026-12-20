@@ -26,6 +26,8 @@
 
 #include "osState/osState.h"
 
+#include <unistd.h>
+
 #define DEBUG_LIGHTS 0
 
 namespace Anki {
@@ -181,8 +183,29 @@ void BackpackLightComponent::UpdateCriticalBackpackLightConfig(bool isCloudStrea
 }
 
 
+void BackpackLightComponent::HoldHandsUpRoundLights()
+{
+  const bool round = access("/run/vic-cloud/hands-up-round", F_OK) == 0;
+  if (round) {
+    _handsUpLightsHeld = true;
+    // Engine sends WorkingOnIt off when the READY animation finishes. Put the
+    // flash back until cloud drops the round flag after bang, FX, and lower.
+    if (_mostRecentTrigger != BackpackAnimationTrigger::WorkingOnIt) {
+      SetBackpackAnimation(BackpackAnimationTrigger::WorkingOnIt);
+    }
+    return;
+  }
+  if (_handsUpLightsHeld) {
+    _handsUpLightsHeld = false;
+    if (_mostRecentTrigger == BackpackAnimationTrigger::WorkingOnIt) {
+      SetBackpackAnimation(BackpackAnimationTrigger::Off);
+    }
+  }
+}
+
 void BackpackLightComponent::Update()
 {
+  HoldHandsUpRoundLights();
   UpdateOfflineCheck();
 
   // Consider stream to be open when the trigger word is detected or we are actually

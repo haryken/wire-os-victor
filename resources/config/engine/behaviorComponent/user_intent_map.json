@@ -25,6 +25,15 @@
         "active_feature": "BasicVoiceCommand",
         "disable_wakeword_turn": true
       }
+    },
+    {
+      "cloud_intent": "intent_play_hands_up",
+      "response": {
+        "anim_group": "ag_voice_hands_up",
+        "emotion_event": "RespondToShortVoiceCommand",
+        "active_feature": "BasicVoiceCommand",
+        "disable_wakeword_turn": true
+      }
     }
   ],
 
