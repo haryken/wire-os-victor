@@ -17,6 +17,7 @@
 #include "coretech/common/engine/utils/timer.h"
 #include "coretech/common/engine/utils/data/dataPlatform.h"
 #include "cozmoAnim/animation/animationStreamer.h"
+#include "cozmoAnim/animation/lionDanceAudio.h"
 #include "coretech/vision/shared/compositeImage/compositeImage.h"
 
 #include "cannedAnimLib/cannedAnims/animationInterpolator.h"
@@ -745,16 +746,22 @@ namespace Anim {
     u32 kAllFaceImageRGBChunksReceivedMask = IsXray() ? kAllFaceImageRGBChunksReceivedMaskFor22Chunks : kAllFaceImageRGBChunksReceivedMaskFor30Chunks;
 
     if (_faceImageRGBChunksReceivedBitMask == kAllFaceImageRGBChunksReceivedMask) {
-      auto* img = new Vision::ImageRGBA(FACE_DISPLAY_HEIGHT, FACE_DISPLAY_WIDTH);
       // During a hands-up round the RGB frame is FX only. Showing it as a full
       // face paints the OLED black and drops the eyes until overlay starts.
       const bool handsUpRound = access("/run/vic-cloud/hands-up-round", F_OK) == 0;
       if (FaceFxOverlayRequested() || handsUpRound) {
-      //LOG_DEBUG("AnimationStreamer.Process_displayFaceImageRGBChunk.CompleteFaceReceived", "");
-      EnableKeepFaceAlive(false, msg.duration_ms);
-      const bool overrideAllSpritesToEyeHue = false;
-      SetFaceImage(handle, overrideAllSpritesToEyeHue, msg.duration_ms);
-      _wasAnimationInterruptedWithNothing = true;
+        // Overlay mode: store FX only. ProceduralFace keeps drawing the eyes.
+        StoreFaceFxOverlay();
+      } else {
+        auto* img = new Vision::ImageRGBA(FACE_DISPLAY_HEIGHT, FACE_DISPLAY_WIDTH);
+        img->SetFromRGB565(_faceImageRGB565);
+        auto handle = std::make_shared<Vision::SpriteWrapper>(img);
+        //LOG_DEBUG("AnimationStreamer.Process_displayFaceImageRGBChunk.CompleteFaceReceived", "");
+        EnableKeepFaceAlive(false, msg.duration_ms);
+        const bool overrideAllSpritesToEyeHue = false;
+        SetFaceImage(handle, overrideAllSpritesToEyeHue, msg.duration_ms);
+        _wasAnimationInterruptedWithNothing = true;
+      }
       _faceImageRGBId = 0;
       _faceImageRGBChunksReceivedBitMask = 0;
     }
@@ -880,6 +887,10 @@ namespace Anim {
       EnableBackpackAnimationLayer(false);
 
       _animAudioClient->AbortAnimation();
+      if (_streamingAnimation != nullptr &&
+          _streamingAnimation->GetName() == "anim_voice_lion_dance_01") {
+        StopLionDanceAudio();
+      }
 
       if ((_streamingAnimation == _proceduralAnimation) &&
           shouldClearProceduralAnim) {
@@ -910,11 +921,27 @@ namespace Anim {
     }
 
     kCurrentManualFrameNumber = 0;
+    // Prepare lion PCM while sprites load, before the first face frame streams.
+    if (_streamingAnimation->GetName() == "anim_voice_lion_dance_01")
+    {
+      PrepareLionDanceAudio(_streamingAnimation->GetName());
+    }
     auto* spriteCache = _context->GetDataLoader()->GetSpriteCache();
     Result lastResult = _streamingAnimation->Init(spriteCache);
+    if (lastResult != RESULT_OK &&
+        _streamingAnimation->GetName() == "anim_voice_lion_dance_01")
+    {
+      StopLionDanceAudio();
+    }
     if (lastResult == RESULT_OK)
     {
-      if (overrideAllSpritesToEyeHue)
+      // Full-face lion art keeps its own colors. PlayAnim defaults
+      // renderInEyeHue to true, which would tint every sprite with the eye hue.
+      if (_streamingAnimation->GetName() == "anim_voice_lion_dance_01")
+      {
+        _streamingAnimation->ClearOverrides();
+      }
+      else if (overrideAllSpritesToEyeHue)
       {
         _streamingAnimation->SetOverrideAllSpritesToEyeHue();
       }
@@ -1179,12 +1206,6 @@ namespace Anim {
   }
 #endif // ANKI_DEV_CHEATS
 
-  void AnimationStreamer::BufferFaceToSend(Vision::ImageRGB565& faceImg565)
-  {
-    DEV_ASSERT_MSG(faceImg565.GetNumCols() == FACE_DISPLAY_WIDTH &&
-                   faceImg565.GetNumRows() == FACE_DISPLAY_HEIGHT,
-                   "AnimationStreamer.BufferFaceToSend.InvalidImageSize",
-                   "Got %d x %d. Expected %d x %d",
   bool AnimationStreamer::FaceFxOverlayRequested() const
   {
     return access("/run/vic-cloud/face-fx-overlay", F_OK) == 0;
@@ -1275,6 +1296,12 @@ namespace Anim {
     haveFaceToSend = true;
   }
 
+  void AnimationStreamer::BufferFaceToSend(Vision::ImageRGB565& faceImg565)
+  {
+    DEV_ASSERT_MSG(faceImg565.GetNumCols() == FACE_DISPLAY_WIDTH &&
+                   faceImg565.GetNumRows() == FACE_DISPLAY_HEIGHT,
+                   "AnimationStreamer.BufferFaceToSend.InvalidImageSize",
+                   "Got %d x %d. Expected %d x %d",
                    faceImg565.GetNumCols(), faceImg565.GetNumRows(),
                    FACE_DISPLAY_WIDTH, FACE_DISPLAY_HEIGHT);
 
@@ -1483,6 +1510,10 @@ namespace Anim {
     _startOfAnimationSent = true;
     _endOfAnimationSent = false;
 
+    if (_loopCtr == 0) {
+      StartLionDanceAudio(streamingAnimName);
+    }
+
     if (ANKI_DEV_CHEATS)
     {
       SendAnimationToWebViz( true );
@@ -1505,6 +1536,9 @@ namespace Anim {
                _tag, streamingAnimName.c_str(), _relativeStreamTime_ms, _loopCtr, _numLoops);
     }
 
+    const bool lionDanceFinal = (streamingAnimName == "anim_voice_lion_dance_01") &&
+                                (abortingAnim || (_loopCtr == _numLoops - 1));
+
     if (abortingAnim || (_loopCtr == _numLoops - 1)) {
       // Don't actually send end message for proceduralFace or neutralFace anims since
       // they weren't requested by engine
@@ -1516,9 +1550,16 @@ namespace Anim {
         endMsg.wasAborted = abortingAnim;
         endMsg.streamTimeAnimEnded = _relativeStreamTime_ms;
         if (!RobotInterface::SendAnimToEngine(endMsg)) {
+          if (lionDanceFinal) {
+            StopLionDanceAudio();
+          }
           return RESULT_FAIL;
         }
       }
+    }
+
+    if (lionDanceFinal) {
+      StopLionDanceAudio();
     }
 
     _endOfAnimationSent = true;
@@ -1965,15 +2006,15 @@ namespace Anim {
       InvalidateBannedTracks(_streamingAnimation->GetName(), messageWrapper);
     }
 
+    // Live eyes + FX overlay must win over the face extracted above.
+    ApplyFaceFxOverlay(messageWrapper.faceImg, messageWrapper.haveFaceToSend);
+
     // Send the data
     SendAnimationMessages(messageWrapper);
 
     // Send animState message
     if (--_numTicsToSendAnimState == 0)
     {
-    // Live eyes + FX overlay must win over the face extracted above.
-    ApplyFaceFxOverlay(messageWrapper.faceImg, messageWrapper.haveFaceToSend);
-
       AnimationState msg;
       msg.lockedTracks             = _lockedTracks;
       msg.tracksInUse              = _tracksInUse;

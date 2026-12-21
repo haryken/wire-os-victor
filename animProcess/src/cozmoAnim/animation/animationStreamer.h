@@ -293,6 +293,9 @@ namespace Anim {
 
     // RGB images
     Vision::ImageRGB565 _faceImageRGB565;
+    // Latest FX frame for live-eye overlay. Black pixels stay transparent.
+    Vision::ImageRGB565 _faceFxOverlay;
+    bool _faceFxOverlayValid = false;
     u32                 _faceImageRGBId                    = 0;          // Used only for tracking chunks of the same image as they are received
     u32                 _faceImageRGBChunksReceivedBitMask = 0;
     const u32           kAllFaceImageRGBChunksReceivedMaskFor30Chunks = 0x3fffffff; // 30 bits for 30 expected chunks (FACE_DISPLAY_NUM_PIXELS / 600 pixels_per_msg ~= 30)

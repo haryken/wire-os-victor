@@ -34,6 +34,15 @@
         "active_feature": "BasicVoiceCommand",
         "disable_wakeword_turn": true
       }
+    },
+    {
+      "cloud_intent": "intent_play_lion_dance",
+      "response": {
+        "anim_group": "ag_voice_lion_dance",
+        "emotion_event": "RespondToShortVoiceCommand",
+        "active_feature": "BasicVoiceCommand",
+        "disable_wakeword_turn": true
+      }
     }
   ],
 

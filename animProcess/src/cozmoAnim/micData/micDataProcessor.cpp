@@ -593,7 +593,7 @@ void MicDataProcessor::ProcessRawAudio(RobotTimeStamp_t timestamp,
     robotAngle);
 
   // WireOS: optional live tap of processed mono → wired Control "Nghe robot"
-  MaybeSendWiredListenMic(nextSample.audioBlock.data(), kSamplesPerBlockPerChannel);
+  MaybeSendWiredListenMic(nextSample.audioBlock.data(), audioChunk, kSamplesPerBlockPerChannel);
 
   // Feed the samples to the beat detector. Optionally either use a raw single channel (the first quarter of the
   // un-interleaved audio block) or the processed audio block

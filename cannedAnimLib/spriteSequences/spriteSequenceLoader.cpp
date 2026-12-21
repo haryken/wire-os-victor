@@ -241,8 +241,11 @@ void SpriteSequenceLoader::LoadSequenceFromSpec(Vision::SpriteCache* cache,
 
           auto iter = std::find (relativeImgNames.begin(), relativeImgNames.end(), fileName);
           if(iter != relativeImgNames.end()){
-            const std::string& fullFilePath = Util::FileUtils::FullFilePath({fullDirectoryPath, fileName});
-            Vision::HSImageHandle faceHueAndSaturation = ProceduralFace::GetHueSatWrapper();
+            const std::string fullFilePath = Util::FileUtils::FullFilePath({fullDirectoryPath, fileName});
+            // Lion-dance frames are a full-color face, not eye art. A non-null hue
+            // handle makes LoadSprite read the PNG as grayscale and tint it.
+            const bool colorFace = fullDirectoryPath.find("face_lion_dance") != std::string::npos;
+            Vision::HSImageHandle faceHueAndSaturation = colorFace ? Vision::HSImageHandle{} : ProceduralFace::GetHueSatWrapper();
             Vision::SpriteHandle handle;
             handle = cache->GetSpriteHandleForSpritePath(fullFilePath, faceHueAndSaturation);
             outSeq.AddFrame(handle);
