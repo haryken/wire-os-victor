@@ -43,6 +43,15 @@
         "active_feature": "BasicVoiceCommand",
         "disable_wakeword_turn": true
       }
+    },
+    {
+      "cloud_intent": "intent_play_merry_christmas",
+      "response": {
+        "anim_group": "ag_voice_merry_christmas",
+        "emotion_event": "RespondToShortVoiceCommand",
+        "active_feature": "BasicVoiceCommand",
+        "disable_wakeword_turn": true
+      }
     }
   ],
 

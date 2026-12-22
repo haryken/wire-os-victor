@@ -80,10 +80,10 @@ int ReadMasterVolume()
   return vol;
 }
 
-// Medium applies scale 0.282. Makeup 6.0 puts Medium about 4 dB above the
-// source clip, because makeup 2.0 at Medium was still far quieter than the MP3
-// played on a computer. The limiter holds peaks under full scale.
-constexpr double kLionMakeupGain = 6.0;
+// Medium applies scale 0.282. Makeup 8.0 (raised with hands-up from 6.0) puts
+// Medium louder than the source clip; the limiter holds peaks under full scale.
+// Keep lion and hands-up / dodge-gun at the same makeup so both shows match.
+constexpr double kLionMakeupGain = 8.0;
 constexpr double kLionLimitCeiling = 0.95 * 32767.0;
 constexpr double kLionLimitRelease = 0.08;
 

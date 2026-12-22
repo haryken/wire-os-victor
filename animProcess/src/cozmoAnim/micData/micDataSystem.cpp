@@ -178,11 +178,12 @@ void MicDataSystem::Init(const Anim::RobotDataLoader& dataLoader)
 
     // Hands-up / dodge-gun: bang must not look like Hey Vector and open the listen mic.
     if (access("/run/vic-cloud/hands-up-round", F_OK) == 0 ||
-        access("/run/vic-cloud/dodge-gun-await-bang", F_OK) == 0) {
+        access("/run/vic-cloud/dodge-gun-await-bang", F_OK) == 0 ||
+        access("/run/vic-cloud/christmas-round", F_OK) == 0) {
       static uint32_t sHandsUpIgnoreLog = 0;
       if ((++sHandsUpIgnoreLog % 5) == 1) {
         LOG_INFO("MicDataSystem.TriggerWord.IgnoredDuringHandsUp",
-                 "Ignoring voice wake during hands-up / dodge-gun round");
+                 "Ignoring voice wake during hands-up / dodge-gun / christmas round");
       }
       return;
     }
@@ -423,10 +424,11 @@ void MicDataSystem::Update(BaseStationTime_t currTime_nanosec)
                    "Deferring FakeTriggerWord while xiaozhi-busy present");
         }
       } else if (access("/run/vic-cloud/hands-up-round", F_OK) == 0 ||
-                 access("/run/vic-cloud/dodge-gun-await-bang", F_OK) == 0) {
+                 access("/run/vic-cloud/dodge-gun-await-bang", F_OK) == 0 ||
+                 access("/run/vic-cloud/christmas-round", F_OK) == 0) {
         unlink(relisten);
         LOG_INFO("MicDataSystem.Update.XiaozhiRelistenHandsUp",
-                 "Dropping FakeTriggerWord during hands-up / dodge-gun round");
+                 "Dropping FakeTriggerWord during hands-up / dodge-gun / christmas round");
       } else {
         unlink(relisten);
         LOG_INFO("MicDataSystem.Update.XiaozhiRelisten",
@@ -454,10 +456,11 @@ void MicDataSystem::Update(BaseStationTime_t currTime_nanosec)
                    "Waiting until TTS finishes before the ting");
         }
       } else if (access("/run/vic-cloud/hands-up-round", F_OK) == 0 ||
-                 access("/run/vic-cloud/dodge-gun-await-bang", F_OK) == 0) {
+                 access("/run/vic-cloud/dodge-gun-await-bang", F_OK) == 0 ||
+                 access("/run/vic-cloud/christmas-round", F_OK) == 0) {
         unlink(kXiaozhiOpenMicArmPath);
         LOG_INFO("MicDataSystem.Update.OpenMicHandsUp",
-                 "Dropping open-mic arm during hands-up / dodge-gun round");
+                 "Dropping open-mic arm during hands-up / dodge-gun / christmas round");
       } else if (IsMicMuted()) {
         unlink(kXiaozhiOpenMicArmPath);
       } else {

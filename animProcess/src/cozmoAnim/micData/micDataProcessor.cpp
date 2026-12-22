@@ -948,7 +948,8 @@ void MicDataProcessor::MaybeStartAmbientStream(const AudioUtil::AudioSample* sam
       access("/run/vic-cloud/xiaozhi-relisten", F_OK) == 0 ||
       access("/run/xiaozhi-relisten", F_OK) == 0 ||
       access("/run/vic-cloud/hands-up-round", F_OK) == 0 ||
-      access("/run/vic-cloud/dodge-gun-await-bang", F_OK) == 0) {
+      access("/run/vic-cloud/dodge-gun-await-bang", F_OK) == 0 ||
+      access("/run/vic-cloud/christmas-round", F_OK) == 0) {
     _ambientHotFrames = 0;
     return;
   }
@@ -994,6 +995,10 @@ void MicDataProcessor::MaybeDetectDodgeGunBang(const AudioUtil::AudioSample* sam
   static int bestRun = 0;
   static bool sawAwait = false;
   static bool fired = false;
+  // Hands-up ready SFX (makeup 8) bleeds into the mics far above kAbsMin.
+  // Ignore bang while the speaker is active, then wait ~400ms of quiet.
+  static int speakerQuietChunks = 0;
+  constexpr int kPostSpeakerQuietChunks = 40; // 40×10ms ≈ 400ms
 
   if (access(kAwait, F_OK) != 0) {
     hotFrames = 0;
@@ -1004,6 +1009,7 @@ void MicDataProcessor::MaybeDetectDodgeGunBang(const AudioUtil::AudioSample* sam
     sawAwait = false;
     fired = false;
     floorRms = 250.0;
+    speakerQuietChunks = 0;
     return;
   }
   if (samples == nullptr || nSamples == 0) {
@@ -1040,11 +1046,22 @@ void MicDataProcessor::MaybeDetectDodgeGunBang(const AudioUtil::AudioSample* sam
     ++overFrames;
   }
 
+  if (_isSpeakerActive) {
+    speakerQuietChunks = 0;
+    hotFrames = 0;
+  } else if (speakerQuietChunks < kPostSpeakerQuietChunks) {
+    ++speakerQuietChunks;
+    hotFrames = 0;
+  }
+  const bool gated = _isSpeakerActive || speakerQuietChunks < kPostSpeakerQuietChunks;
+
   if ((chunks % 5) == 0) {
     FILE* rf = std::fopen(kRms, "w");
     if (rf != nullptr) {
-      std::fprintf(rf, "rms=%.0f max=%.0f speaker=%d chunks=%d thresh=%.0f over=%d run=%d\n",
-                   rms, maxRms, _isSpeakerActive ? 1 : 0, chunks, thresh, overFrames, bestRun);
+      std::fprintf(rf,
+                   "rms=%.0f max=%.0f speaker=%d quiet=%d gated=%d chunks=%d thresh=%.0f over=%d run=%d\n",
+                   rms, maxRms, _isSpeakerActive ? 1 : 0, speakerQuietChunks,
+                   gated ? 1 : 0, chunks, thresh, overFrames, bestRun);
       std::fclose(rf);
     }
   }
@@ -1058,6 +1075,12 @@ void MicDataProcessor::MaybeDetectDodgeGunBang(const AudioUtil::AudioSample* sam
   if (fired && access(kBang, F_OK) != 0) {
     fired = false;
     hotFrames = 0;
+  }
+
+  // Drop speaker-bleed spikes so ready SFX cannot arm hit/miss by itself.
+  if (gated) {
+    unlink(kBang);
+    return;
   }
 
   if (rms >= thresh) {

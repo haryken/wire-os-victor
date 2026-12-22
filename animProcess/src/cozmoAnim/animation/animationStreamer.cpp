@@ -18,6 +18,8 @@
 #include "coretech/common/engine/utils/data/dataPlatform.h"
 #include "cozmoAnim/animation/animationStreamer.h"
 #include "cozmoAnim/animation/lionDanceAudio.h"
+#include "cozmoAnim/animation/handsUpAudio.h"
+#include "cozmoAnim/animation/christmasAudio.h"
 #include "coretech/vision/shared/compositeImage/compositeImage.h"
 
 #include "cannedAnimLib/cannedAnims/animationInterpolator.h"
@@ -40,6 +42,8 @@
 #include "util/string/stringUtils.h"
 #include "webServerProcess/src/webService.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <unistd.h>
 
@@ -749,7 +753,8 @@ namespace Anim {
       // During a hands-up round the RGB frame is FX only. Showing it as a full
       // face paints the OLED black and drops the eyes until overlay starts.
       const bool handsUpRound = access("/run/vic-cloud/hands-up-round", F_OK) == 0;
-      if (FaceFxOverlayRequested() || handsUpRound) {
+      const bool christmasRound = access("/run/vic-cloud/christmas-round", F_OK) == 0;
+      if (FaceFxOverlayRequested() || handsUpRound || christmasRound) {
         // Overlay mode: store FX only. ProceduralFace keeps drawing the eyes.
         StoreFaceFxOverlay();
       } else {
@@ -891,6 +896,14 @@ namespace Anim {
           _streamingAnimation->GetName() == "anim_voice_lion_dance_01") {
         StopLionDanceAudio();
       }
+      if (_streamingAnimation != nullptr &&
+          _streamingAnimation->GetName() == "anim_voice_hands_up_01") {
+        StopHandsUpReadyAudio();
+      }
+      if (_streamingAnimation != nullptr &&
+          _streamingAnimation->GetName() == "anim_voice_merry_christmas_01") {
+        StopChristmasAudio();
+      }
 
       if ((_streamingAnimation == _proceduralAnimation) &&
           shouldClearProceduralAnim) {
@@ -926,12 +939,31 @@ namespace Anim {
     {
       PrepareLionDanceAudio(_streamingAnimation->GetName());
     }
+    // Prepare hands-up PCM while the ready animation loads, before the first frame.
+    if (_streamingAnimation->GetName() == "anim_voice_hands_up_01")
+    {
+      PrepareHandsUpReadyAudio(_streamingAnimation->GetName());
+    }
+    if (_streamingAnimation->GetName() == "anim_voice_merry_christmas_01")
+    {
+      PrepareChristmasAudio(_streamingAnimation->GetName());
+    }
     auto* spriteCache = _context->GetDataLoader()->GetSpriteCache();
     Result lastResult = _streamingAnimation->Init(spriteCache);
     if (lastResult != RESULT_OK &&
         _streamingAnimation->GetName() == "anim_voice_lion_dance_01")
     {
       StopLionDanceAudio();
+    }
+    if (lastResult != RESULT_OK &&
+        _streamingAnimation->GetName() == "anim_voice_hands_up_01")
+    {
+      StopHandsUpReadyAudio();
+    }
+    if (lastResult != RESULT_OK &&
+        _streamingAnimation->GetName() == "anim_voice_merry_christmas_01")
+    {
+      StopChristmasAudio();
     }
     if (lastResult == RESULT_OK)
     {
@@ -1226,9 +1258,51 @@ namespace Anim {
     _faceFxOverlayValid = true;
   }
 
+  static bool sChristmasHueHeld = false;
+  static float sSavedChristmasHue = 0.f;
+  static float sSavedChristmasSat = 1.f;
+
+  static void RestoreChristmasHueIfHeld()
+  {
+    if (!sChristmasHueHeld) {
+      return;
+    }
+    ProceduralFace::SetHue(sSavedChristmasHue);
+    ProceduralFace::SetSaturation(sSavedChristmasSat);
+    sChristmasHueHeld = false;
+  }
+
+  static void RgbToHueSat(int r, int g, int b, float& hue, float& sat)
+  {
+    const float rf = static_cast<float>(r) / 255.f;
+    const float gf = static_cast<float>(g) / 255.f;
+    const float bf = static_cast<float>(b) / 255.f;
+    const float mx = std::max(rf, std::max(gf, bf));
+    const float mn = std::min(rf, std::min(gf, bf));
+    const float d = mx - mn;
+    sat = (mx <= 0.f) ? 0.f : (d / mx);
+    if (d <= 1e-6f) {
+      hue = 0.f;
+      return;
+    }
+    float h = 0.f;
+    if (mx == rf) {
+      h = std::fmod((gf - bf) / d, 6.f);
+    } else if (mx == gf) {
+      h = ((bf - rf) / d) + 2.f;
+    } else {
+      h = ((rf - gf) / d) + 4.f;
+    }
+    hue = h / 6.f;
+    if (hue < 0.f) {
+      hue += 1.f;
+    }
+  }
+
   void AnimationStreamer::ApplyFaceFxOverlay(Vision::ImageRGB565& faceImg, bool& haveFaceToSend)
   {
     if (!FaceFxOverlayRequested()) {
+      RestoreChristmasHueIfHeld();
       if (_faceFxOverlayValid) {
         // Overlay just ended. Lower-lift has no face track, so put live eyes back.
         ProceduralFace face;
@@ -1241,43 +1315,112 @@ namespace Anim {
     }
 
     // Draw the live ProceduralFace, then shift it by the dodge/squint pose.
-    // Hue and saturation stay whatever the robot is currently using.
+    // Hands-up keeps the robot hue. Christmas appends r g b and recolors eyes.
     ProceduralFace face;
     face.Reset();
 
     float leftOx = 0.f, leftOy = 0.f, leftSquash = 1.f;
     float rightOx = 0.f, rightOy = 0.f, rightSquash = 1.f;
     int leftVis = 1, rightVis = 1;
+    int cr = -1, cg = -1, cb = -1;
+    bool absolutePose = false;
     FILE* pose = std::fopen("/run/vic-cloud/face-fx-pose", "r");
     if (pose != nullptr) {
-      if (std::fscanf(pose, "%f %f %f %d %f %f %f %d",
-                      &leftOx, &leftOy, &leftSquash, &leftVis,
-                      &rightOx, &rightOy, &rightSquash, &rightVis) != 8) {
+      const int n = std::fscanf(pose, "%f %f %f %d %f %f %f %d %d %d %d",
+                                &leftOx, &leftOy, &leftSquash, &leftVis,
+                                &rightOx, &rightOy, &rightSquash, &rightVis,
+                                &cr, &cg, &cb);
+      if (n != 8 && n != 11) {
         leftOx = leftOy = rightOx = rightOy = 0.f;
         leftSquash = rightSquash = 1.f;
         leftVis = rightVis = 1;
+        cr = cg = cb = -1;
+      } else if (n == 11) {
+        absolutePose = true;
       }
       std::fclose(pose);
     }
+    if (cr >= 0 && cg >= 0 && cb >= 0) {
+      if (!sChristmasHueHeld) {
+        sSavedChristmasHue = ProceduralFace::GetHue();
+        sSavedChristmasSat = ProceduralFace::GetSaturation();
+        sChristmasHueHeld = true;
+      }
+      float hue = 0.f, sat = 1.f;
+      RgbToHueSat(cr, cg, cb, hue, sat);
+      ProceduralFace::SetHue(hue);
+      ProceduralFace::SetSaturation(sat);
+    } else {
+      RestoreChristmasHueIfHeld();
+    }
 
-    auto applyEye = [&face](ProceduralFace::WhichEye eye, float ox, float oy, float squash, int vis) {
-      face.SetParameter(eye, ProceduralFace::Parameter::EyeCenterX,
-                        face.GetParameter(eye, ProceduralFace::Parameter::EyeCenterX) + ox);
-      face.SetParameter(eye, ProceduralFace::Parameter::EyeCenterY,
-                        face.GetParameter(eye, ProceduralFace::Parameter::EyeCenterY) + oy);
+    auto applyEye = [&face, absolutePose](ProceduralFace::WhichEye eye, float ox, float oy, float squash, int vis) {
+      using Param = ProceduralFace::Parameter;
       if (!vis) {
-        face.SetParameter(eye, ProceduralFace::Parameter::EyeScaleX, 0.f);
-        face.SetParameter(eye, ProceduralFace::Parameter::EyeScaleY, 0.f);
+        face.SetParameter(eye, Param::EyeScaleX, 0.f);
+        face.SetParameter(eye, Param::EyeScaleY, 0.f);
         return;
       }
+      if (absolutePose) {
+        // Christmas pose offsets are relative to the nominal eye centers. Keep
+        // the neutral face scale so the eyes stay as large as the idle eyes
+        // (~1.52 x 1.15). Forcing scale 1 draws the 43x57 demo size, which looks
+        // small next to the robot's everyday eyes. Lightness, saturation and
+        // hotspot stay from Reset(). Radius follows the demo _eye_geom() rule;
+        // the drawer then scales those corners with EyeScale.
+        const float nominalW = static_cast<float>(ProceduralFace::NominalEyeWidth);
+        const float nominalH = static_cast<float>(ProceduralFace::NominalEyeHeight);
+        const float baseScaleX = face.GetParameter(eye, Param::EyeScaleX);
+        const float baseScaleY = face.GetParameter(eye, Param::EyeScaleY);
+        const float eyeH = std::max(18.f, nominalH * squash);
+        const float radius = std::max(6.f, 11.f * std::min(1.f, squash + 0.15f));
+        const float radX = std::min(1.f, radius / (0.5f * nominalW));
+        const float radY = std::min(1.f, radius / (0.5f * eyeH));
+        face.SetParameter(eye, Param::EyeCenterX, ox);
+        face.SetParameter(eye, Param::EyeCenterY, oy);
+        face.SetParameter(eye, Param::EyeScaleX, baseScaleX > 0.1f ? baseScaleX : 1.f);
+        face.SetParameter(eye, Param::EyeScaleY, (baseScaleY > 0.1f ? baseScaleY : 1.f) * (eyeH / nominalH));
+        for (const auto p : {Param::LowerInnerRadiusX, Param::UpperInnerRadiusX,
+                             Param::UpperOuterRadiusX, Param::LowerOuterRadiusX}) {
+          face.SetParameter(eye, p, radX);
+        }
+        for (const auto p : {Param::LowerInnerRadiusY, Param::UpperInnerRadiusY,
+                             Param::UpperOuterRadiusY, Param::LowerOuterRadiusY}) {
+          face.SetParameter(eye, p, radY);
+        }
+        return;
+      }
+      face.SetParameter(eye, Param::EyeCenterX, face.GetParameter(eye, Param::EyeCenterX) + ox);
+      face.SetParameter(eye, Param::EyeCenterY, face.GetParameter(eye, Param::EyeCenterY) + oy);
       if (squash < 0.15f) {
         squash = 0.15f;
       }
-      face.SetParameter(eye, ProceduralFace::Parameter::EyeScaleY,
-                        face.GetParameter(eye, ProceduralFace::Parameter::EyeScaleY) * squash);
+      face.SetParameter(eye, Param::EyeScaleY, face.GetParameter(eye, Param::EyeScaleY) * squash);
     };
     applyEye(ProceduralFace::WhichEye::Left, leftOx, leftOy, leftSquash, leftVis);
     applyEye(ProceduralFace::WhichEye::Right, rightOx, rightOy, rightSquash, rightVis);
+
+    if (absolutePose && leftVis && rightVis) {
+      using Param = ProceduralFace::Parameter;
+      const float nominalW = static_cast<float>(ProceduralFace::NominalEyeWidth);
+      const float halfL = 0.5f * nominalW * face.GetParameter(ProceduralFace::WhichEye::Left, Param::EyeScaleX);
+      const float halfR = 0.5f * nominalW * face.GetParameter(ProceduralFace::WhichEye::Right, Param::EyeScaleX);
+      const float leftCenter = static_cast<float>(ProceduralFace::GetNominalLeftEyeX())
+          + face.GetParameter(ProceduralFace::WhichEye::Left, Param::EyeCenterX);
+      const float rightCenter = static_cast<float>(ProceduralFace::GetNominalRightEyeX())
+          + face.GetParameter(ProceduralFace::WhichEye::Right, Param::EyeCenterX);
+      // Idle eyes sit about 11 px apart. The Christmas pose pulls inward, so the
+      // larger idle size would otherwise touch on the closest frames.
+      const float minGap = 10.f;
+      const float gap = (rightCenter - halfR) - (leftCenter + halfL);
+      if (gap < minGap) {
+        const float push = 0.5f * (minGap - gap);
+        face.SetParameter(ProceduralFace::WhichEye::Left, Param::EyeCenterX,
+                          face.GetParameter(ProceduralFace::WhichEye::Left, Param::EyeCenterX) - push);
+        face.SetParameter(ProceduralFace::WhichEye::Right, Param::EyeCenterX,
+                          face.GetParameter(ProceduralFace::WhichEye::Right, Param::EyeCenterX) + push);
+      }
+    }
 
     GetStreamableFace(_context, face, faceImg);
 
@@ -1512,6 +1655,8 @@ namespace Anim {
 
     if (_loopCtr == 0) {
       StartLionDanceAudio(streamingAnimName);
+      StartHandsUpReadyAudio(streamingAnimName);
+      StartChristmasAudio(streamingAnimName);
     }
 
     if (ANKI_DEV_CHEATS)
@@ -1538,6 +1683,10 @@ namespace Anim {
 
     const bool lionDanceFinal = (streamingAnimName == "anim_voice_lion_dance_01") &&
                                 (abortingAnim || (_loopCtr == _numLoops - 1));
+    const bool handsUpReadyFinal = (streamingAnimName == "anim_voice_hands_up_01") &&
+                                   (abortingAnim || (_loopCtr == _numLoops - 1));
+    const bool christmasFinal = (streamingAnimName == "anim_voice_merry_christmas_01") &&
+                                (abortingAnim || (_loopCtr == _numLoops - 1));
 
     if (abortingAnim || (_loopCtr == _numLoops - 1)) {
       // Don't actually send end message for proceduralFace or neutralFace anims since
@@ -1553,6 +1702,12 @@ namespace Anim {
           if (lionDanceFinal) {
             StopLionDanceAudio();
           }
+          if (handsUpReadyFinal) {
+            StopHandsUpReadyAudio();
+          }
+          if (christmasFinal) {
+            StopChristmasAudio();
+          }
           return RESULT_FAIL;
         }
       }
@@ -1560,6 +1715,12 @@ namespace Anim {
 
     if (lionDanceFinal) {
       StopLionDanceAudio();
+    }
+    if (handsUpReadyFinal) {
+      StopHandsUpReadyAudio();
+    }
+    if (christmasFinal) {
+      StopChristmasAudio();
     }
 
     _endOfAnimationSent = true;
@@ -1914,6 +2075,7 @@ namespace Anim {
 
   Result AnimationStreamer::Update()
   {
+    EnsureHandsUpAudioService();
     _numLayersRendered = 0;
 
     {
