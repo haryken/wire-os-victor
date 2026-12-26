@@ -270,6 +270,9 @@ enum uint_8 BehaviorClass {
   // weather
   CoordinateWeather,
   DisplayWeather,
+
+  // Desk follow: track a face, or turn toward a body when the face is lost.
+  FollowPerson,
 }
 
 }

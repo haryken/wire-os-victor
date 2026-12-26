@@ -531,6 +531,8 @@ enum uint_16 BehaviorID {
   // victorBehaviorTree
   PetDetection,
   WireTest,
+  // Listed in globalInterruptions.json, above HighLevelAI.
+  FollowPerson,
 }
 
 }

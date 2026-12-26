@@ -1,0 +1,17 @@
+{
+  "behaviorID": "FollowPerson",
+  "behaviorClass": "FollowPerson",
+
+  // Fist bump used only by desk follow. abortIfNoFaceFound keeps a body-only sighting from asking.
+  // updateLastCompletionTime stays false so this request does not reset the stock social cooldown by itself;
+  // BehaviorFollowPerson also waits 1200 s between its own requests.
+  "anonymousBehaviors": [
+    {
+      "behaviorName": "FollowFistBump",
+      "behaviorClass": "FistBump",
+      "abortIfNoFaceFound": true,
+      "maxTimeToLookForFace_s": 3.0,
+      "updateLastCompletionTime": false
+    }
+  ]
+}

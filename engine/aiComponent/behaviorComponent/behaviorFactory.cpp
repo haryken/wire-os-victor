@@ -171,6 +171,7 @@
 #include "engine/aiComponent/behaviorComponent/behaviors/userDefinedBehaviorTree/behaviorUserDefinedBehaviorSelector.h"
 #include "engine/aiComponent/behaviorComponent/behaviors/userDefinedBehaviorTree/behaviorUserDefinedBehaviorTreeRouter.h"
 #include "engine/aiComponent/behaviorComponent/behaviors/victor/behaviorConfirmObject.h"
+#include "engine/aiComponent/behaviorComponent/behaviors/victor/behaviorFollowPerson.h"
 #include "engine/aiComponent/behaviorComponent/behaviors/victor/behaviorPetDetection.h"
 #include "engine/aiComponent/behaviorComponent/behaviors/victor/behaviorPoweringRobotOff.h"
 #include "engine/aiComponent/behaviorComponent/behaviors/victor/behaviorReactToTouchPetting.h"
@@ -1219,6 +1220,13 @@ ICozmoBehaviorPtr BehaviorFactory::CreateBehavior(const Json::Value& config)
     case BehaviorClass::TrackFace:
     {
       newBehavior = ICozmoBehaviorPtr(new BehaviorTrackFace(config));
+      break;
+    }
+
+    // Desk follow. Config is followPerson.json; the on/off switch is xiaozhi.json, not this JSON.
+    case BehaviorClass::FollowPerson:
+    {
+      newBehavior = ICozmoBehaviorPtr(new BehaviorFollowPerson(config));
       break;
     }
     

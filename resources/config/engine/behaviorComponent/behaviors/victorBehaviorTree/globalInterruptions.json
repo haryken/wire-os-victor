@@ -39,6 +39,8 @@
     "StayOnChargerUntilCharged", // delegate includes ReactToSoundAwake
     "ReactToSoundAwake",
     "ConfirmHabitat",
+    // After habitat checks, before free play. Follow yields itself when a voice intent or show is active.
+    "FollowPerson",
     "HighLevelAI"
   ]
 }
