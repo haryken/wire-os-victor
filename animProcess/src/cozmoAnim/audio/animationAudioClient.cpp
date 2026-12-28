@@ -14,6 +14,7 @@
 
 #include "audioEngine/audioTypeTranslator.h"
 #include "cozmoAnim/audio/animationAudioClient.h"
+#include "cozmoAnim/animation/petAudio.h"
 #include "cozmoAnim/audio/cozmoAudioController.h"
 #include "cozmoAnim/textToSpeech/textToSpeechComponent.h"
 #include "cannedAnimLib/baseTypes/keyframe.h"
@@ -55,6 +56,7 @@ AnimationAudioClient::~AnimationAudioClient()
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 void AnimationAudioClient::InitAnimation()
 {
+  StopPetAudio();
   // Clear events (if any) from the previous animation
   std::lock_guard<std::mutex> lock( _lock );
   _activeEvents.clear();
@@ -132,6 +134,7 @@ void AnimationAudioClient::HandleAudioRef( const AudioParameterRef& parameterRef
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 void AnimationAudioClient::AbortAnimation()
 {
+  StopPetAudio();
   if ( _audioController == nullptr ) { return; }
   const auto event = ToAudioEventId( AudioMetaData::GameEvent::GenericEvent::Play__Robot_Vic_Scene__Anim_Abort );
   _audioController->PostAudioEvent( event, kAnimGameObj );
@@ -149,6 +152,12 @@ AudioEngine::AudioPlayingId AnimationAudioClient::PostCozmoEvent( AudioMetaData:
                                                                   AudioMetaData::GameObjectType gameObject )
 {
   using GenericEvent = Anki::AudioMetaData::GameEvent::GenericEvent;
+
+  // Pet imitation events are missing from the current banks. Play the extracted
+  // dog/cat clips instead of posting an event that cannot succeed.
+  if ( PlayPetAudioEvent( static_cast<uint32_t>( event ) ) ) {
+    return kInvalidAudioPlayingId;
+  }
 
   if ( _audioController == nullptr ) {
     return kInvalidAudioPlayingId;

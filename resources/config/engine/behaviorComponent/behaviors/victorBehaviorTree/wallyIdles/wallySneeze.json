@@ -1,0 +1,16 @@
+{
+  "behaviorID": "WallySneeze",
+  "behaviorClass": "AnimSequence",
+  "animNames": [
+    "anim_wally_sneeze_01|anim_wally_sneeze_02"
+  ],
+  "tracksToLock": [
+    "BODY_TRACK"
+  ],
+  "lockTracksOnChargerOnly": true,
+  "ownCooldown_s": 2400.0,
+  "wantsToBeActivatedCondition": {
+    "conditionType": "WallyFreeplay"
+  },
+  "listenAfter": { "prompt": "WallyListenPrompt", "intent": "wally_bless_you", "response": "WallyBlessYouThanks" }
+}

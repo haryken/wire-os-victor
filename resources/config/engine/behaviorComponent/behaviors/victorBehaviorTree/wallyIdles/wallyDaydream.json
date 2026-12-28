@@ -1,0 +1,15 @@
+{
+  "behaviorID": "WallyDaydream",
+  "behaviorClass": "AnimSequence",
+  "animNames": [
+    "anim_wally_daydream_01|anim_wally_daydream_02"
+  ],
+  "tracksToLock": [
+    "BODY_TRACK"
+  ],
+  "lockTracksOnChargerOnly": true,
+  "ownCooldown_s": 2400.0,
+  "wantsToBeActivatedCondition": {
+    "conditionType": "WallyFreeplay"
+  }
+}

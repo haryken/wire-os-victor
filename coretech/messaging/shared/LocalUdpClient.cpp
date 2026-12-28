@@ -173,16 +173,19 @@ ssize_t LocalUdpClient::Send(const char* data, size_t size)
   if (bytes_sent != size) {
     // EAGAIN/EWOULDBLOCK = peer buffer full. Caller should retry next tick —
     // do NOT drop the connection (that caused idle fault 915/917 cascades).
-    if (errno == EWOULDBLOCK || errno == EAGAIN) {
+    const int savedErrno = errno;
+    if (savedErrno == EWOULDBLOCK || savedErrno == EAGAIN) {
       LOG_WARNING("LocalUdpClient.Send.WouldBlock",
                   "Send would block on %s (sock: %d) — keep connection",
                   _sockname.c_str(), _socket);
+      errno = savedErrno;
       return -1;
     }
     LOG_ERROR("LocalUdpClient.Send.Fail", 
               "Send error on %s (sock: %d), disconnecting (%s)", 
-              _sockname.c_str(), _socket, strerror(errno));
+              _sockname.c_str(), _socket, strerror(savedErrno));
     Disconnect();
+    errno = savedErrno;
     return -1;
   }
 

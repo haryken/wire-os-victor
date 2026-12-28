@@ -12,6 +12,80 @@
       "behavior": "FindCubeAndPlayKeepaway",
       "cooldown_s": 500.0,
       "weight": 0.4
+    },
+    {
+      "behavior": "WallyCompliment",
+      "cooldown_s": 3600.0,
+      "weight": 0.2
+    },
+    {
+      "behavior": "WallyPeekaboo",
+      "cooldown_s": 1800.0,
+      "weight": 0.2
+    },
+    {
+      "behavior": "WallyShy",
+      "cooldown_s": 2400.0,
+      "weight": 0.2
+    },
+    {
+      "behavior": "WallyWantsAttention",
+      "cooldown_s": 2400.0,
+      "weight": 0.2
+    },
+    {
+      "behavior": "WallyAskToBePickedUp",
+      "cooldown_s": 1800.0,
+      "weight": 0.3
+    }
+  ],
+
+  "anonymousBehaviors": [
+    {
+      "behaviorClass": "WallySayToFace",
+      "behaviorName": "WallyCompliment",
+      "wantsToBeActivatedCondition": {
+        "conditionType": "WallyFreeplay"
+      },
+      "text": "You're beautiful, aren't you?",
+      "animName": "anim_eyecontact_giggle_01",
+      "animLoops": 1
+    },
+    {
+      "behaviorClass": "AnimSequenceWithFace",
+      "behaviorName": "WallyPeekaboo",
+      "wantsToBeActivatedCondition": {
+        "conditionType": "WallyFreeplay"
+      },
+      "animNames": [
+        "anim_wally_peekaboo_01"
+      ],
+      "requireFaceForActivation": true
+    },
+    {
+      "behaviorClass": "AnimSequenceWithFace",
+      "behaviorName": "WallyShy",
+      "wantsToBeActivatedCondition": {
+        "conditionType": "WallyFreeplay"
+      },
+      "animNames": [
+        "anim_wally_shy_01|anim_wally_shy_02"
+      ],
+      "requireFaceForActivation": true
+    },
+    {
+      "behaviorClass": "WallySayToFace",
+      "behaviorName": "WallyWantsAttention",
+      "wantsToBeActivatedCondition": {
+        "conditionType": "WallyFreeplay"
+      },
+      "preAnimName": "anim_wally_pickme_01",
+      "texts": [
+        "Pet me!",
+        "Pick me up, I need some love!"
+      ],
+      "animName": "anim_wally_hopeful_01",
+      "animLoops": 1
     }
   ]
 }

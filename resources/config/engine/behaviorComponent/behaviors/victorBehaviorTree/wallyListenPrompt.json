@@ -1,0 +1,11 @@
+{
+  "behaviorID": "WallyListenPrompt",
+  "behaviorClass": "PromptUserForVoiceCommand",
+  "streamType": "Blackjack",
+  "earConAudioEventSuccess": "Play__Robot_Vic_Sfx__Wake_Word_Success",
+  "earConAudioEventNeutral": "Play__Robot_Vic_Sfx__Wake_Word_Off",
+  "maxNumberOfReprompts": 0,
+  "stopListeningOnIntents": true,
+  "playListeningGetIn": false,
+  "playListeningGetOut": false
+}

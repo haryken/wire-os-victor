@@ -1,0 +1,16 @@
+{
+  "behaviorID": "WallySnakeGame",
+  "behaviorClass": "SnakeGame",
+  "wallyIdle": true,
+  "maxGame_s": 75.0,
+  "quietBefore_s": 180.0,
+  "minGap_s": 10800.0,
+  "wantsToBeActivatedCondition": {
+    "conditionType": "Compound",
+    "and": [
+      { "conditionType": "WallyFreeplay" },
+      { "conditionType": "Compound", "not": { "conditionType": "IsNightTime" } },
+      { "conditionType": "RoomLit" }
+    ]
+  }
+}

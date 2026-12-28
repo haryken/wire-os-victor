@@ -8,8 +8,17 @@
 
   "behaviors": [    
     {
+      "behavior": "WallyAskToBePickedUp",
+      "cooldown_s": 0.0
+    },
+    {
       "behavior": "ReactToMotion",
       "cooldown_s": 10.0
+    },
+    {
+      "behavior": "WallyExploreExtras",
+      "cooldown_s": 600.0,
+      "cooldown_random_factor": 0.5
     },
     {
       "behavior": "ExploringInternal",
@@ -33,6 +42,115 @@
         "speed_mmps": 120.0,
         "isCustom": true
       }
+    },
+    {
+      "behaviorName": "WallyExploreExtras",
+      "behaviorClass": "DispatcherRandom",
+      "wantsToBeActivatedCondition": {
+        "conditionType": "WallyFreeplay"
+      },
+      "behaviors": [
+        {
+          "behavior": "WallySnakeGame",
+          "weight": 0.25,
+          "cooldown_s": 10800.0
+        },
+        {
+          "behavior": "WallyTreasureHunt",
+          "weight": 1.0,
+          "cooldown_s": 1800.0
+        },
+        {
+          "behavior": "WallySniff",
+          "weight": 1.0,
+          "cooldown_s": 1800.0
+        },
+        {
+          "behavior": "WallyDaydream",
+          "weight": 1.0,
+          "cooldown_s": 2400.0
+        },
+        {
+          "behavior": "WallyPatrol",
+          "weight": 1.0,
+          "cooldown_s": 1800.0
+        },
+        {
+          "behavior": "WallyHumming",
+          "weight": 2.0,
+          "cooldown_s": 1500.0
+        }
+      ],
+      "anonymousBehaviors": [
+        {
+          "behaviorClass": "AnimSequence",
+          "behaviorName": "WallyTreasureHunt",
+          "animNames": [
+            "anim_wally_treasure_01",
+            "anim_wally_fx_treasure_count_01"
+          ]
+        },
+        {
+          "behaviorClass": "AnimSequence",
+          "behaviorName": "WallySniff",
+          "animNames": [
+            "anim_wally_sniff_01|anim_wally_sniff_02"
+          ]
+        },
+        {
+          "behaviorClass": "AnimSequence",
+          "behaviorName": "WallyPatrol",
+          "animNames": [
+            "anim_wally_patrol_01"
+          ]
+        },
+        {
+          "behaviorClass": "DispatcherRandom",
+          "behaviorName": "WallyHumming",
+          "wantsToBeActivatedCondition": {
+            "conditionType": "Compound",
+            "not": {
+              "conditionType": "ProxInRange",
+              "minProxDist_mm": 0.0,
+              "maxProxDist_mm": 200.0
+            }
+          },
+          "behaviors": [
+            { "behavior": "WallyHum_cancan", "weight": 1.0 },
+            { "behavior": "WallyHum_mountain_king", "weight": 1.0 },
+            { "behavior": "WallyHum_beethoven5", "weight": 1.0 },
+            { "behavior": "WallyHum_danny_boy", "weight": 1.0 },
+            { "behavior": "WallyHum_frere_jacques", "weight": 1.0 }
+          ],
+          "anonymousBehaviors": [
+            {
+              "behaviorClass": "AnimSequence",
+              "behaviorName": "WallyHum_cancan",
+              "animNames": [ "anim_wally_hum_cancan_01" ]
+            },
+            {
+              "behaviorClass": "AnimSequence",
+              "behaviorName": "WallyHum_mountain_king",
+              "animNames": [ "anim_wally_hum_mountain_king_01" ]
+            },
+            {
+              "behaviorClass": "AnimSequence",
+              "behaviorName": "WallyHum_beethoven5",
+              "animNames": [ "anim_wally_hum_beethoven5_01" ]
+            },
+            {
+              "behaviorClass": "AnimSequence",
+              "behaviorName": "WallyHum_danny_boy",
+              "animNames": [ "anim_wally_hum_danny_boy_01" ]
+            },
+            {
+              "behaviorClass": "AnimSequence",
+              "behaviorName": "WallyHum_frere_jacques",
+              "animNames": [ "anim_wally_hum_frere_jacques_01" ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

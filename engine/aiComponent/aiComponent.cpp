@@ -127,6 +127,11 @@ void AIComponent::OnRobotWakeUp()
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 void AIComponent::CheckForSuddenObstacle(Robot& robot)
 {
+  if( BaseStationTimer::getInstance()->GetCurrentTimeInSeconds() < _suppressObstacleUntil_s ) {
+    _suddenObstacleDetected = false;
+    return;
+  }
+
   // calculate average sensor value over several samples
   f32 avgProxValue_mm       = 0;  // average forward sensor value
   f32 avgRobotSpeed_mmps    = 0;  // average forward wheel speed

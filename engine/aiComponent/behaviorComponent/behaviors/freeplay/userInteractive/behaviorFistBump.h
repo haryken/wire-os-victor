@@ -13,6 +13,9 @@
 #define __Cozmo_Basestation_Behaviors_BehaviorFistBump_H__
 
 #include "engine/aiComponent/behaviorComponent/behaviors/iCozmoBehavior.h"
+#include "clad/types/animationTrigger.h"
+
+#include <string>
 
 namespace Anki {
 namespace Vector {
@@ -62,6 +65,10 @@ private:
     Complete
   };
 
+  // Named animation when the config gives one, else the fist bump trigger.
+  IActionRunner* MakeAnimAction(const std::string& animName, AnimationTrigger trigger,
+                                u32 numLoops = 1, bool interruptRunning = true, u8 tracksToLock = 0) const;
+
   struct InstanceConfig {
     InstanceConfig(const Json::Value& config);
     f32  maxTimeToLookForFace_s;
@@ -71,6 +78,11 @@ private:
     // purpose of affecting trigger cooldown times
     bool updateLastCompletionTime;
     std::set<IFistBumpListener*> fistBumpListeners;
+
+    // Optional animations by name instead of the fist bump ones (high five).
+    std::string requestAnimName;
+    std::string idleAnimName;
+    std::string successAnimName;
   };
 
   struct DynamicVariables {

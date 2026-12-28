@@ -16,6 +16,8 @@
 #include "clad/types/behaviorComponent/streamAndLightEffect.h"
 #include "coretech/common/engine/utils/timer.h"
 #include "engine/actions/animActions.h"
+#include "engine/actions/compoundActions.h"
+#include "engine/actions/sayTextAction.h"
 #include "engine/aiComponent/alexaComponent.h"
 #include "engine/aiComponent/behaviorComponent/activeFeatureComponent.h"
 #include "engine/aiComponent/behaviorComponent/behaviorContainer.h"
@@ -703,6 +705,14 @@ bool BehaviorSleepCycle::GoToSleepIfNeeded()
     return true;
   }
 
+  const bool isGoodnightEveryonePending = uic.IsUserIntentPending( USER_INTENT( wally_goodnight_everyone ) );
+  if( isGoodnightEveryonePending ) {
+    SmartActivateUserIntent( USER_INTENT( wally_goodnight_everyone ) );
+    TransitionToSayingGoodnightEveryone();
+    SendGoToSleepDasEvent(SleepReason::GoodnightCommand);
+    return true;
+  }
+
   const float currTime_s = BaseStationTimer::getInstance()->GetCurrentTimeInSeconds();
   const bool wokeRecently = _dVars.lastWakeUpTime_s > 0.0f &&
     ( currTime_s - _dVars.lastWakeUpTime_s ) <= kSleepCycle_RecentSleepLength_s;
@@ -1077,6 +1087,23 @@ void BehaviorSleepCycle::TransitionToSayingGoodnight()
 
   DelegateIfInControl(new TriggerLiftSafeAnimationAction(AnimationTrigger::ReactToGoodNight),
                       &BehaviorSleepCycle::TransitionToCharger);
+}
+
+// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+void BehaviorSleepCycle::TransitionToSayingGoodnightEveryone()
+{
+  SetState(SleepStateID::PreSleepAnimation);
+
+  GetBEI().GetMoodManager().TriggerEmotionEvent("RespondToGoodNight");
+
+  if( IsControlDelegated() ) {
+    CancelDelegates(false);
+  }
+
+  auto* wave = new CompoundActionParallel({ new SayTextAction("Goodnight everyone! Sleep tight!"),
+                                            new PlayAnimationAction("anim_wally_goodnight_wave_01") });
+  auto* all = new CompoundActionSequential({ new PlayAnimationAction("anim_wally_goodnight_look_01"), wave });
+  DelegateIfInControl(all, &BehaviorSleepCycle::TransitionToCharger);
 }
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -

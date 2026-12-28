@@ -50,12 +50,14 @@ protected:
   }
   
   virtual void GetBehaviorJsonKeys(std::set<const char*>& expectedKeys) const override;
+  virtual void GetAllDelegates(std::set<IBehavior*>& delegates) const override;
 
   virtual bool WantsToBeActivatedAnimSeqInternal() const { return true;}
-  
+
+  virtual void InitBehavior() override;
   virtual void OnBehaviorActivated() override;
   
-  virtual void OnAnimationsComplete() { CancelSelf(); }
+  virtual void OnAnimationsComplete();
 
   // Returns an action that will play all animations in the class the appropriate number of times for one loop
   IActionRunner* GetAnimationAction();
@@ -70,6 +72,13 @@ private:
     int  numLoops;
     u8 tracksToLock;
     bool renderInEyeHue;
+    float ownCooldown_s = 0.0f;
+    bool  lockOnChargerOnly = false;
+    std::string listenPromptID;
+    std::string listenIntent;
+    std::string listenResponseID;
+    ICozmoBehaviorPtr listenPrompt;
+    ICozmoBehaviorPtr listenResponse;
     // Class supports playing a series of animation triggers OR a series of animations by name
     // BUT NOT BOTH AT THE SAME TIME!!!!
     std::vector<AnimationTrigger> animTriggers;
@@ -85,6 +94,8 @@ private:
 
   InstanceConfig   _iConfig;
   DynamicVariables _dVars;
+  mutable float _ownUntil_s = -1.0f;
+  mutable bool  _ownRecalled = false;
 
   // queues actions to play all the animations specified in animTriggers
   void StartSequenceLoop();
@@ -93,7 +104,10 @@ private:
   void CallToListeners();
 
   // internal helper to properly handle locking extra tracks if needed
-  u8 GetTracksToLock() const;  
+  u8 GetTracksToLock() const;
+
+  void ListenAfter();
+  void OnListenDone();
 };
   
 

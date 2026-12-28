@@ -49,6 +49,10 @@ public:
   // Process message traffic
   static Result Update(BaseStationTime_t currTime_nanosec);
 
+  // Drain engine datagrams. Show audio waits on the anim thread and must keep
+  // reading, or the engine socket fills and the face-FX burst drops the link.
+  static void DrainEngineMessages();
+
   // Send message to engine
   // Returns true on success, false on error
   static bool SendAnimToEngine(const RobotInterface::RobotToEngine& msg);

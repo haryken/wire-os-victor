@@ -58,6 +58,7 @@
 #include "engine/aiComponent/beiConditions/conditions/conditionRobotRollInRange.h"
 #include "engine/aiComponent/beiConditions/conditions/conditionRobotShaken.h"
 #include "engine/aiComponent/beiConditions/conditions/conditionRobotTouched.h"
+#include "engine/aiComponent/beiConditions/conditions/conditionRoomLit.h"
 #include "engine/aiComponent/beiConditions/conditions/conditionSalientPointDetected.h"
 #include "engine/aiComponent/beiConditions/conditions/conditionSettingsUpdatePending.h"
 #include "engine/aiComponent/beiConditions/conditions/conditionSimpleMood.h"
@@ -71,6 +72,7 @@
 #include "engine/aiComponent/beiConditions/conditions/conditionUnexpectedMovement.h"
 #include "engine/aiComponent/beiConditions/conditions/conditionUnitTest.h"
 #include "engine/aiComponent/beiConditions/conditions/conditionUserHoldingCube.h"
+#include "engine/aiComponent/beiConditions/conditions/conditionWallyFreeplay.h"
 #include "engine/aiComponent/beiConditions/conditions/conditionUserIntentActive.h"
 #include "engine/aiComponent/beiConditions/conditions/conditionUserIntentPending.h"
 
@@ -404,6 +406,11 @@ IBEIConditionPtr BEIConditionFactory::CreateBEICondition(const Json::Value& conf
       condition = std::make_shared<ConditionRobotTouched>(config);
       break;
     }
+    case BEIConditionType::RoomLit:
+    {
+      condition = std::make_shared<ConditionRoomLit>(config);
+      break;
+    }
     case BEIConditionType::SalientPointDetected:
     {
       condition = std::make_shared<ConditionSalientPointDetected>(config);
@@ -467,6 +474,11 @@ IBEIConditionPtr BEIConditionFactory::CreateBEICondition(const Json::Value& conf
     case BEIConditionType::UserIsHoldingCube:
     {
       condition = std::make_shared<ConditionUserHoldingCube>(config);
+      break;
+    }
+    case BEIConditionType::WallyFreeplay:
+    {
+      condition = std::make_shared<ConditionWallyFreeplay>(config);
       break;
     }
     case BEIConditionType::OnCharger:

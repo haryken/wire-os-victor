@@ -135,6 +135,8 @@ namespace Vector {
     static bool ApplyNoise(const Util::RandomGenerator& rng, bool dirty);
     static bool ConvertColorspace(const ProceduralFace& faceData, Vision::ImageRGB565& output, bool dirty);
     static bool ApplyCustomOverlay(const ProceduralFace& faceData, Vision::ImageRGB565& output, bool dirty);
+    // Reads persistent/wireos/eye_style at most once a second. Does not change hue or saturation.
+    static void RefreshEyeStyle();
 
 #if PROCEDURALFACE_NOISE_FEATURE
     static const Array2d<u8>& GetNoiseImage(const Util::RandomGenerator& rng);

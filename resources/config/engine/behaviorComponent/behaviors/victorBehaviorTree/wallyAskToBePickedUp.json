@@ -1,0 +1,12 @@
+{
+  "behaviorID": "WallyAskToBePickedUp",
+  "behaviorClass": "WallyComeToHand",
+  "pickMeOnly": true,
+  "cooldownMin_s": 1800,
+  "cooldownMax_s": 3600,
+  "firstAfterBoot_s": 600,
+  "maxFaceDist_mm": 700,
+  "wantsToBeActivatedCondition": {
+    "conditionType": "WallyFreeplay"
+  }
+}

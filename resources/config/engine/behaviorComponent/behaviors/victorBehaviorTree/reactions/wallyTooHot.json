@@ -1,0 +1,24 @@
+{
+  "behaviorID": "WallyTooHot",
+  "behaviorClass": "WallyReaction",
+  "trigger": "hot",
+  "wantsToBeActivatedCondition": {
+    "conditionType": "Compound",
+    "not": {
+      "conditionType": "IsNightTime"
+    }
+  },
+  "animNames": [
+    "anim_wally_hot_01"
+  ],
+  "speakAnimName": "anim_wally_hot_fan_01",
+  "texts": [
+    "Phew, I'm getting hot!",
+    "Phew! It's getting hot in here.",
+    "Phew, I need to cool down."
+  ],
+  "restAnimName": "anim_wally_hot_rest_01",
+  "endAnimName": "anim_wally_fx_relief_01",
+  "restMax_s": 60.0,
+  "cooldown_s": 1800.0
+}

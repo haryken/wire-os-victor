@@ -1,0 +1,17 @@
+{
+  "behaviorID": "WallyPeekabooBack",
+  "behaviorClass": "WallyReaction",
+  "trigger": "peekaboo",
+  "wantsToBeActivatedCondition": {
+    "conditionType": "Compound",
+    "not": {
+      "conditionType": "IsNightTime"
+    }
+  },
+  "speakAnimName": "anim_wally_peekaboo_back_01|anim_wally_peekaboo_back_02",
+  "texts": [
+    "Peekaboo!"
+  ],
+  "cooldown_s": 900.0,
+  "grumpyChance": 0.3
+}

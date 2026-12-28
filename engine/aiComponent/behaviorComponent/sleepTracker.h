@@ -28,6 +28,7 @@ class SleepTracker : public IDependencyManagedComponent<BCComponentID>
 {
 public:
   SleepTracker();
+  ~SleepTracker();
 
   virtual void InitDependent( Robot* robot, const BCCompMap& dependentComps ) override;
   virtual void GetInitDependencies( BCCompIDSet& dependencies ) const override {

@@ -39,6 +39,9 @@ namespace{
 static const char* kMaxTimeToLookForFaceKey       = "maxTimeToLookForFace_s";
 static const char* kAbortIfNoFaceFoundKey         = "abortIfNoFaceFound";
 static const char* kUpdateLastCompletionTimeKey   = "updateLastCompletionTime";
+static const char* kRequestAnimNameKey            = "requestAnimName";
+static const char* kIdleAnimNameKey               = "idleAnimName";
+static const char* kSuccessAnimNameKey            = "successAnimName";
 
 // Constants
 static constexpr f32 kLiftAngleBumpThresh_radps   = DEG_TO_RAD(0.5f);
@@ -70,6 +73,9 @@ BehaviorFistBump::InstanceConfig::InstanceConfig(const Json::Value& config)
   JsonTools::GetValueOptional(config, kMaxTimeToLookForFaceKey,     maxTimeToLookForFace_s);
   JsonTools::GetValueOptional(config, kAbortIfNoFaceFoundKey,       abortIfNoFaceFound);
   JsonTools::GetValueOptional(config, kUpdateLastCompletionTimeKey, updateLastCompletionTime);
+  JsonTools::GetValueOptional(config, kRequestAnimNameKey,          requestAnimName);
+  JsonTools::GetValueOptional(config, kIdleAnimNameKey,             idleAnimName);
+  JsonTools::GetValueOptional(config, kSuccessAnimNameKey,          successAnimName);
 }
 
 
@@ -102,8 +108,21 @@ void BehaviorFistBump::GetBehaviorJsonKeys(std::set<const char*>& expectedKeys) 
     kMaxTimeToLookForFaceKey,
     kAbortIfNoFaceFoundKey,
     kUpdateLastCompletionTimeKey,
+    kRequestAnimNameKey,
+    kIdleAnimNameKey,
+    kSuccessAnimNameKey,
   };
   expectedKeys.insert( std::begin(list), std::end(list) );
+}
+
+// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+IActionRunner* BehaviorFistBump::MakeAnimAction(const std::string& animName, AnimationTrigger trigger,
+                                                u32 numLoops, bool interruptRunning, u8 tracksToLock) const
+{
+  if( !animName.empty() ) {
+    return new PlayAnimationAction(animName, numLoops, interruptRunning, tracksToLock);
+  }
+  return new TriggerAnimationAction(trigger, numLoops, interruptRunning, tracksToLock);
 }
 
 // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -236,7 +255,7 @@ void BehaviorFistBump::BehaviorUpdate()
     }
     case State::RequestInitialFistBump:
     {
-      DelegateIfInControl(new TriggerAnimationAction(AnimationTrigger::FistBumpRequestOnce), [this]() {
+      DelegateIfInControl(MakeAnimAction(_iConfig.requestAnimName, AnimationTrigger::FistBumpRequestOnce), [this]() {
           GetBehaviorComp<RobotStatsTracker>().IncrementBehaviorStat(BehaviorStat::AttemptedFistBump);
         });
       _dVars.state = State::RequestingFistBump;
@@ -245,10 +264,11 @@ void BehaviorFistBump::BehaviorUpdate()
     case State::RequestingFistBump:
     {
       // Play idle anim
-      DelegateIfInControl(new TriggerAnimationAction(AnimationTrigger::FistBumpIdle,
-                                                     1,
-                                                     true,
-                                                     (u8)AnimTrackFlag::HEAD_TRACK | (u8)AnimTrackFlag::LIFT_TRACK));
+      DelegateIfInControl(MakeAnimAction(_iConfig.idleAnimName,
+                                         AnimationTrigger::FistBumpIdle,
+                                         1,
+                                         true,
+                                         (u8)AnimTrackFlag::HEAD_TRACK | (u8)AnimTrackFlag::LIFT_TRACK));
 
       _dVars.waitStartTime_s = now;
       _dVars.state = State::WaitingForMotorsToSettle;
@@ -277,7 +297,7 @@ void BehaviorFistBump::BehaviorUpdate()
         CancelDelegates();  // Stop the idle anim
         robotInfo.GetMoveComponent().EnableLiftPower(true);
         robotInfo.GetMoveComponent().EnableHeadPower(true);
-        DelegateIfInControl(new TriggerAnimationAction(AnimationTrigger::FistBumpSuccess));
+        DelegateIfInControl(MakeAnimAction(_iConfig.successAnimName, AnimationTrigger::FistBumpSuccess));
         _dVars.state = State::CompleteSuccess;
       }
       

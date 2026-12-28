@@ -1,0 +1,18 @@
+{
+  "behaviorID": "WallyBooCured",
+  "behaviorClass": "WallySayToFace",
+  "respondToUserIntents": [
+    {
+      "type": "wally_boo"
+    }
+  ],
+  "requireFace": false,
+  "noTracking": true,
+  "lockBodyOnCharger": true,
+  "preAnimName": "anim_wally_boo_startle_01",
+  "texts": [
+    "Boo! You scared me!",
+    "Hey! Don't scare me like that!"
+  ],
+  "speakAnimName": "anim_wally_boo_happy_01"
+}

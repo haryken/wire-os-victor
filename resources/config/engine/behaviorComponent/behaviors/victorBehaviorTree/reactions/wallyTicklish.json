@@ -1,0 +1,22 @@
+{
+  "behaviorID": "WallyTicklish",
+  "behaviorClass": "WallyReaction",
+  "trigger": "tickle",
+  "wantsToBeActivatedCondition": {
+    "conditionType": "Compound",
+    "not": {
+      "conditionType": "IsNightTime"
+    }
+  },
+  "animNames": [
+    "anim_wally_tickle_01|anim_wally_tickle_02"
+  ],
+  "speakAnimName": "anim_wally_tickle_settle_01",
+  "texts": [
+    "Hehe, that tickles!",
+    "Hehe! That tickles!",
+    "Hee hee, stop it, that tickles!"
+  ],
+  "cooldown_s": 600.0,
+  "grumpyChance": 0.3
+}

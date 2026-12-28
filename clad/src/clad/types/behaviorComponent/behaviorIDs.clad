@@ -533,6 +533,23 @@ enum uint_16 BehaviorID {
   WireTest,
   // Listed in globalInterruptions.json, above HighLevelAI.
   FollowPerson,
+  // Wally games and tricks
+  WallyVoiceCommands,
+  WallyChaseLaser,
+  WallyTicklish,
+  WallyPeekabooBack,
+  WallyTooHot,
+  // Wally free-play moments
+  WallyAskToBePickedUp,
+  WallyDaydream,
+  WallyHiccups,
+  WallyListenPrompt,
+  WallySnakeGame,
+  WallySneeze,
+  WallySneezeBig,
+  WallyStretchYawn,
+  WallyBlessYouThanks,
+  WallyBooCured,
 }
 
 }

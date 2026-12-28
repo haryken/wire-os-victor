@@ -28,7 +28,7 @@
 #define PROCEDURALFACE_ANIMATED_SATURATION   0 // disable saturation in canned animations
 #define PROCEDURALFACE_PROCEDURAL_SATURATION 1 // only take saturation from the C++ API
 #define PROCEDURALFACE_GLOW_FEATURE          0
-#define PROCEDURALFACE_SCANLINE_FEATURE      0 // feature capable but disabled by default as kProcFace_Scanlines = false
+#define PROCEDURALFACE_SCANLINE_FEATURE      1 // compiled in; WireOS style leaves scanlines off, Wally style turns them on
 
 namespace Json {
   class Value;
@@ -71,8 +71,14 @@ public:
   // These values are based off of V1 parameters but scaled up by a ratio of V2 dimensions : V1 dimensions (roughly 1.43x)
   // V1 width: 128   New: 184  => 1.43x increase
   // V1 height: 64   New:  96  => 1.5x  increase
-  static const s32 NominalEyeHeight;   //    V2:  57;  V1: 40;
-  static const s32 NominalEyeWidth;    //    V2:  43;  V1: 30;
+  // Runtime values. WireOS style is 57x43. Wally style is 59x45. X-ray keeps its own sizes.
+  static s32 NominalEyeHeight;
+  static s32 NominalEyeWidth;
+
+  // wireos or wally. Changes nominal size and spacing only. Hue and saturation stay as they are.
+  static void ApplyNominalEyeStyle(bool wallyStyle);
+  static bool NominalEyeStyleIsWally();
+  static u32 EyeStyleGeneration();
 
   static constexpr f32 DefaultHue = 0.45f;
   static constexpr f32 DefaultSaturation = 1.0f;

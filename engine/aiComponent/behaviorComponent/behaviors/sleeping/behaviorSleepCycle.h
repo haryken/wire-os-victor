@@ -74,6 +74,7 @@ private:
   void RespondToPersonCheck();
 
   void TransitionToSayingGoodnight();
+  void TransitionToSayingGoodnightEveryone();
 
   // simple helper to delegate to light or deep depending on time of day
   void TransitionToLightOrDeepSleep();

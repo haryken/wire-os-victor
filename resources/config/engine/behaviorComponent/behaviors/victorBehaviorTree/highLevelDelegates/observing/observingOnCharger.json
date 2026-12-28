@@ -22,6 +22,16 @@
       "cooldown_s": 0.0
     },
     {
+      "behavior": "WallyIdleCuteOnCharger",
+      "cooldown_s": 1200.0,
+      "cooldown_random_factor": 0.5
+    },
+    {
+      "behavior": "WallySnakeGame",
+      "cooldown_s": 10800.0,
+      "cooldown_random_factor": 0.5
+    },
+    {
       "behavior": "ObservingOnChargerIdle",
       "cooldown_s": 0.0
     }
@@ -37,7 +47,49 @@
       },
 
       "delegateID": "ReactToMotion"
+    },
+    {
+      "behaviorName": "WallyIdleCuteOnCharger",
+      "behaviorClass": "DispatcherRandom",
+      "wantsToBeActivatedCondition": {
+        "conditionType": "Compound",
+        "and": [
+          { "conditionType": "WallyFreeplay" },
+          { "conditionType": "OnCharger" },
+          {
+            "conditionType": "Compound",
+            "or": [
+              {
+                "conditionType": "Compound",
+                "not": { "conditionType": "IsNightTime" }
+              },
+              { "conditionType": "RoomLit" }
+            ]
+          }
+        ]
+      },
+      "behaviors": [
+        {
+          "behavior": "WallyHiccups",
+          "weight": 1.0,
+          "cooldown_s": 2700.0
+        },
+        {
+          "behavior": "WallyStretchYawn",
+          "weight": 1.0,
+          "cooldown_s": 2400.0
+        },
+        {
+          "behavior": "WallySneeze",
+          "weight": 1.0,
+          "cooldown_s": 2400.0
+        },
+        {
+          "behavior": "WallySneezeBig",
+          "weight": 0.5,
+          "cooldown_s": 3600.0
+        }
+      ]
     }
   ]
 }
-

@@ -904,6 +904,17 @@ void BehaviorReactToVoiceCommand::TransitionToThinking()
       return;
     }
 
+    // Remember where the person is. The robot did not move while listening.
+    {
+      const MicDirectionIndex dir = GetReactionDirection();
+      if( dir != kMicDirectionUnknown ) {
+        const Radians rel( DEG_TO_RAD( -30.0f * (float)dir ) );
+        const Radians heading = GetBEI().GetRobotInfo().GetPose().GetRotationAngle<'Z'>() + rel;
+        GetBEI().GetMicComponent().SetLastVoiceHeading( heading.ToFloat(),
+                                                        BaseStationTimer::getInstance()->GetCurrentTimeInSeconds() );
+      }
+    }
+
     // Play a reaction behavior if we were told to ...
     // ** only in the case that we've heard a valid intent **
     const bool heardValidIntent = ( _dVars.intentStatus == EIntentStatus::IntentHeard );

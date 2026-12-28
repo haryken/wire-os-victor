@@ -4,6 +4,7 @@
  */
 
 #include "cozmoAnim/animation/christmasAudio.h"
+#include "cozmoAnim/animProcessMessages.h"
 
 #include "util/logging/logging.h"
 
@@ -369,10 +370,23 @@ void StartChristmasAudio(const std::string& animName)
     PrepareChristmasAudio(animName);
   }
 
-  std::unique_lock<std::mutex> lock(gMutex);
-  gPlay = true;
-  gCv.notify_all();
-  gCv.wait(lock, [] { return gAudioSettled || gStop.load() || !gRunning; });
+  {
+    std::lock_guard<std::mutex> lock(gMutex);
+    gPlay = true;
+    gCv.notify_all();
+  }
+  // Cloud starts face FX as soon as the audio flag appears. Keep reading the
+  // engine socket while the player starts, or the FX burst fills it.
+  while (true) {
+    {
+      std::lock_guard<std::mutex> lock(gMutex);
+      if (gAudioSettled || gStop.load() || !gRunning) {
+        break;
+      }
+    }
+    AnimProcessMessages::DrainEngineMessages();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
 }
 
 } // namespace Vector

@@ -15,6 +15,7 @@
 #include "engine/aiComponent/behaviorComponent/sleepTracker.h"
 
 #include "coretech/common/engine/utils/timer.h"
+#include "engine/aiComponent/behaviorComponent/behaviors/dispatch/helpers/wallyRecall.h"
 #include "engine/aiComponent/behaviorComponent/behaviorExternalInterface/beiRobotInfo.h"
 #include "engine/cozmoContext.h"
 #include "osState/wallTime.h"
@@ -65,6 +66,11 @@ CONSOLE_FUNC(ForceAddSleepDebtHours, CONSOLE_GROUP, float deltaHours);
 SleepTracker::SleepTracker()
   : IDependencyManagedComponent(this, BCComponentID::SleepTracker )
 {
+}
+
+SleepTracker::~SleepTracker()
+{
+  WallyRecall::Flush();
 }
 
 void SleepTracker::SetIsSleeping(bool sleeping)
@@ -124,6 +130,7 @@ void SleepTracker::UpdateDependent(const BCCompMap& dependentComps)
 #endif
 
     _sleepDebt_s = Util::Clamp(_sleepDebt_s, 0.0f, kSleepTracker_maxSleepDebt_hours * 60 * 60);
+    WallyRecall::Tick();
 
     const auto* context = dependentComps.GetComponent<BEIRobotInfo>().GetContext();
     if( context ) {

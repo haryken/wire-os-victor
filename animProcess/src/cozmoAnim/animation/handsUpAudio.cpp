@@ -7,6 +7,7 @@
  */
 
 #include "cozmoAnim/animation/handsUpAudio.h"
+#include "cozmoAnim/animProcessMessages.h"
 
 #include "util/logging/logging.h"
 
@@ -597,11 +598,22 @@ void StartHandsUpReadyAudio(const std::string& animName)
   }
 
   // Hold the first animation frame until the player is running, so the lift
-  // and the speaker start together.
-  std::unique_lock<std::mutex> lock(gMutex);
-  gReadyPlay = true;
-  gCv.notify_all();
-  gCv.wait(lock, [] { return gReadySettled || gReadyStop.load() || !gReadyRunning; });
+  // and the speaker start together. Keep draining engine messages meanwhile.
+  {
+    std::lock_guard<std::mutex> lock(gMutex);
+    gReadyPlay = true;
+    gCv.notify_all();
+  }
+  while (true) {
+    {
+      std::lock_guard<std::mutex> lock(gMutex);
+      if (gReadySettled || gReadyStop.load() || !gReadyRunning) {
+        break;
+      }
+    }
+    AnimProcessMessages::DrainEngineMessages();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
 }
 
 } // namespace Vector

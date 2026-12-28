@@ -172,6 +172,10 @@
 #include "engine/aiComponent/behaviorComponent/behaviors/userDefinedBehaviorTree/behaviorUserDefinedBehaviorTreeRouter.h"
 #include "engine/aiComponent/behaviorComponent/behaviors/victor/behaviorConfirmObject.h"
 #include "engine/aiComponent/behaviorComponent/behaviors/victor/behaviorFollowPerson.h"
+#include "engine/aiComponent/behaviorComponent/behaviors/wally/behaviorWallyChaseLaser.h"
+#include "engine/aiComponent/behaviorComponent/behaviors/wally/behaviorWallyComeToHand.h"
+#include "engine/aiComponent/behaviorComponent/behaviors/wally/behaviorWallyReaction.h"
+#include "engine/aiComponent/behaviorComponent/behaviors/wally/behaviorWallySayToFace.h"
 #include "engine/aiComponent/behaviorComponent/behaviors/victor/behaviorPetDetection.h"
 #include "engine/aiComponent/behaviorComponent/behaviors/victor/behaviorPoweringRobotOff.h"
 #include "engine/aiComponent/behaviorComponent/behaviors/victor/behaviorReactToTouchPetting.h"
@@ -1227,6 +1231,30 @@ ICozmoBehaviorPtr BehaviorFactory::CreateBehavior(const Json::Value& config)
     case BehaviorClass::FollowPerson:
     {
       newBehavior = ICozmoBehaviorPtr(new BehaviorFollowPerson(config));
+      break;
+    }
+
+    case BehaviorClass::WallySayToFace:
+    {
+      newBehavior = ICozmoBehaviorPtr(new BehaviorWallySayToFace(config));
+      break;
+    }
+
+    case BehaviorClass::WallyComeToHand:
+    {
+      newBehavior = ICozmoBehaviorPtr(new BehaviorWallyComeToHand(config));
+      break;
+    }
+
+    case BehaviorClass::WallyChaseLaser:
+    {
+      newBehavior = ICozmoBehaviorPtr(new BehaviorWallyChaseLaser(config));
+      break;
+    }
+
+    case BehaviorClass::WallyReaction:
+    {
+      newBehavior = ICozmoBehaviorPtr(new BehaviorWallyReaction(config));
       break;
     }
     

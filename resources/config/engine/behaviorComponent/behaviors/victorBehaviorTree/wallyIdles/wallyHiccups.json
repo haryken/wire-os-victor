@@ -1,0 +1,16 @@
+{
+  "behaviorID": "WallyHiccups",
+  "behaviorClass": "AnimSequence",
+  "animNames": [
+    "anim_wally_hiccups_01|anim_wally_hiccups_02"
+  ],
+  "tracksToLock": [
+    "BODY_TRACK"
+  ],
+  "lockTracksOnChargerOnly": true,
+  "ownCooldown_s": 2700.0,
+  "wantsToBeActivatedCondition": {
+    "conditionType": "WallyFreeplay"
+  },
+  "listenAfter": { "prompt": "WallyListenPrompt", "intent": "wally_boo", "response": "WallyBooCured" }
+}

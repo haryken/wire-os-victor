@@ -113,6 +113,9 @@ public:
   ////////////////////////////////////////////////////////////////////////////////
 
   inline bool IsSuddenObstacleDetected() const { return _suddenObstacleDetected; }
+
+  // A behavior that wants a hand in front of the robot can keep ReactToObstacle away until then.
+  void SuppressSuddenObstacle(float until_s) { _suppressObstacleUntil_s = until_s; }
   
 private:
   Robot* _robot = nullptr;
@@ -121,6 +124,7 @@ private:
 
   ComponentPtr _aiComponents;
   bool   _suddenObstacleDetected;
+  float  _suppressObstacleUntil_s = -1.0f;
 
   void CheckForSuddenObstacle(Robot& robot);
 };

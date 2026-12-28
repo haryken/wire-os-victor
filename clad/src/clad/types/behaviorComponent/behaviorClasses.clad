@@ -273,6 +273,12 @@ enum uint_8 BehaviorClass {
 
   // Desk follow: track a face, or turn toward a body when the face is lost.
   FollowPerson,
+
+  // Wally games and tricks
+  WallySayToFace,
+  WallyComeToHand,
+  WallyChaseLaser,
+  WallyReaction,
 }
 
 }

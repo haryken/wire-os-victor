@@ -949,36 +949,13 @@ Result AnimProcessMessages::Update(BaseStationTime_t currTime_nanosec)
   _context->GetShowAudioStreamStateManager()->Update();
   _context->GetAlexa()->Update();
 
-  // Process incoming messages from engine
-  u32 dataLen;
-
-  // Process messages from engine
-  {
-    ANKI_CPU_PROFILE("ProcessMessageFromEngine");
-
-    while((dataLen = AnimComms::GetNextPacketFromEngine(pktBuffer_, MAX_PACKET_BUFFER_SIZE)) > 0)
-    {
-      ++_messageCountEngineToAnim;
-      Anki::Vector::RobotInterface::EngineToRobot msg;
-      memcpy(msg.GetBuffer(), pktBuffer_, dataLen);
-      if (msg.Size() != dataLen) {
-        LOG_WARNING("AnimProcessMessages.Update.EngineToRobot.InvalidSize",
-                    "Invalid message size from engine (%d != %d)",
-                    msg.Size(), dataLen);
-        continue;
-      }
-      if (!msg.IsValid()) {
-        LOG_WARNING("AnimProcessMessages.Update.EngineToRobot.InvalidData", "Invalid message from engine");
-        continue;
-      }
-      ProcessMessageFromEngine(msg);
-    }
-  }
+  DrainEngineMessages();
 
   // Process messages from robot
   {
     ANKI_CPU_PROFILE("ProcessMessageFromRobot");
 
+    u32 dataLen = 0;
     while ((dataLen = AnimComms::GetNextPacketFromRobot(pktBuffer_, MAX_PACKET_BUFFER_SIZE)) > 0)
     {
       ++_messageCountRobotToAnim;
@@ -1025,6 +1002,30 @@ Result AnimProcessMessages::Update(BaseStationTime_t currTime_nanosec)
 }
 
 
+
+void AnimProcessMessages::DrainEngineMessages()
+{
+  ANKI_CPU_PROFILE("ProcessMessageFromEngine");
+
+  u32 dataLen = 0;
+  while((dataLen = AnimComms::GetNextPacketFromEngine(pktBuffer_, MAX_PACKET_BUFFER_SIZE)) > 0)
+  {
+    ++_messageCountEngineToAnim;
+    Anki::Vector::RobotInterface::EngineToRobot msg;
+    memcpy(msg.GetBuffer(), pktBuffer_, dataLen);
+    if (msg.Size() != dataLen) {
+      LOG_WARNING("AnimProcessMessages.Update.EngineToRobot.InvalidSize",
+                  "Invalid message size from engine (%d != %d)",
+                  msg.Size(), dataLen);
+      continue;
+    }
+    if (!msg.IsValid()) {
+      LOG_WARNING("AnimProcessMessages.Update.EngineToRobot.InvalidData", "Invalid message from engine");
+      continue;
+    }
+    ProcessMessageFromEngine(msg);
+  }
+}
 
 bool AnimProcessMessages::SendAnimToRobot(const RobotInterface::EngineToRobot& msg)
 {

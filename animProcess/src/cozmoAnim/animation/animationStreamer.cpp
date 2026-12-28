@@ -20,6 +20,9 @@
 #include "cozmoAnim/animation/lionDanceAudio.h"
 #include "cozmoAnim/animation/handsUpAudio.h"
 #include "cozmoAnim/animation/christmasAudio.h"
+#include "cozmoAnim/animation/wallyShowAudio.h"
+#include "cozmoAnim/animation/f1FaceFx.h"
+#include "cozmoAnim/animation/selfDestructFaceFx.h"
 #include "coretech/vision/shared/compositeImage/compositeImage.h"
 
 #include "cannedAnimLib/cannedAnims/animationInterpolator.h"
@@ -904,6 +907,7 @@ namespace Anim {
           _streamingAnimation->GetName() == "anim_voice_merry_christmas_01") {
         StopChristmasAudio();
       }
+      StopWallyShowAudio();
 
       if ((_streamingAnimation == _proceduralAnimation) &&
           shouldClearProceduralAnim) {
@@ -965,11 +969,18 @@ namespace Anim {
     {
       StopChristmasAudio();
     }
+    if (lastResult != RESULT_OK)
+    {
+      StopWallyShowAudio();
+    }
     if (lastResult == RESULT_OK)
     {
       // Full-face lion art keeps its own colors. PlayAnim defaults
       // renderInEyeHue to true, which would tint every sprite with the eye hue.
-      if (_streamingAnimation->GetName() == "anim_voice_lion_dance_01")
+      const std::string& initName = _streamingAnimation->GetName();
+      if (initName == "anim_voice_lion_dance_01" ||
+          initName == "anim_wally_wildwest_01" ||
+          initName == "anim_wally_howbad_01")
       {
         _streamingAnimation->ClearOverrides();
       }
@@ -1657,6 +1668,7 @@ namespace Anim {
       StartLionDanceAudio(streamingAnimName);
       StartHandsUpReadyAudio(streamingAnimName);
       StartChristmasAudio(streamingAnimName);
+      StartWallyShowAudio(streamingAnimName);
     }
 
     if (ANKI_DEV_CHEATS)
@@ -1708,6 +1720,7 @@ namespace Anim {
           if (christmasFinal) {
             StopChristmasAudio();
           }
+          StopWallyShowAudio();
           return RESULT_FAIL;
         }
       }
@@ -1722,6 +1735,7 @@ namespace Anim {
     if (christmasFinal) {
       StopChristmasAudio();
     }
+    StopWallyShowAudio();
 
     _endOfAnimationSent = true;
     _startOfAnimationSent = false;
@@ -1918,6 +1932,12 @@ namespace Anim {
         stateToSend.faceImg.SetFromImageRGB(img);
 
         stateToSend.haveFaceToSend = true;
+      }
+
+      if (stateToSend.haveFaceToSend)
+      {
+        ApplyF1FaceFx(anim->GetName(), timeSinceAnimStart_ms, stateToSend.faceImg);
+        ApplySelfDestructFaceFx(anim->GetName(), timeSinceAnimStart_ms, stateToSend.faceImg);
       }
 
       if(renderFromCompImage || haveEyesToRender)

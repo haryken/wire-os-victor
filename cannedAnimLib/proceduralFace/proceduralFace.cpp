@@ -24,8 +24,13 @@ namespace Vector {
 
 const int ProceduralFace::WIDTH = FACE_DISPLAY_WIDTH;
 const int ProceduralFace::HEIGHT = FACE_DISPLAY_HEIGHT;
-const int ProceduralFace::NominalEyeHeight = IsXray() ? 50 : 57;
-const int ProceduralFace::NominalEyeWidth = IsXray() ? 38 : 43;
+s32 ProceduralFace::NominalEyeHeight = IsXray() ? 50 : 57;
+s32 ProceduralFace::NominalEyeWidth = IsXray() ? 38 : 43;
+
+namespace {
+bool sNominalEyeStyleWally = false;
+u32 sEyeStyleGeneration = 1;
+}
 // const int ProceduralFace::NominalEyeHeight = 57;
 // const int ProceduralFace::NominalEyeWidth = 43;
 
@@ -227,6 +232,35 @@ s32 ProceduralFace::GetNominalRightEyeX()
 s32 ProceduralFace::GetNominalEyeY()
 {
   return HEIGHT/2;
+}
+
+void ProceduralFace::ApplyNominalEyeStyle(bool wallyStyle)
+{
+  if (sNominalEyeStyleWally == wallyStyle) {
+    return;
+  }
+  sNominalEyeStyleWally = wallyStyle;
+  ++sEyeStyleGeneration;
+
+  if (IsXray()) {
+    NominalEyeHeight = wallyStyle ? 51 : 50;
+    NominalEyeWidth = wallyStyle ? 39 : 38;
+    kProcFace_NominalEyeSpacing = wallyStyle ? 85 : 83;
+  } else {
+    NominalEyeHeight = wallyStyle ? 59 : 57;
+    NominalEyeWidth = wallyStyle ? 45 : 43;
+    kProcFace_NominalEyeSpacing = wallyStyle ? 94 : 92;
+  }
+}
+
+bool ProceduralFace::NominalEyeStyleIsWally()
+{
+  return sNominalEyeStyleWally;
+}
+
+u32 ProceduralFace::EyeStyleGeneration()
+{
+  return sEyeStyleGeneration;
 }
 
 ProceduralFace& ProceduralFace::operator=(const ProceduralFace &other)

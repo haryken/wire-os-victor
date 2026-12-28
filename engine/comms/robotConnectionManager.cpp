@@ -24,6 +24,10 @@
 #include "util/logging/DAS.h"
 #include "util/logging/logging.h"
 
+#include <errno.h>
+#include <string.h>
+#include <unistd.h>
+
 #define LOG_CHANNEL "RobotConnectionManager"
 
 // Maximum size of one message
@@ -148,14 +152,32 @@ bool RobotConnectionManager::SendData(const uint8_t* buffer, unsigned int size)
     return false;
   }
 
-  const ssize_t sent = _udpClient.Send((const char *) buffer, size);
-  if (sent != size) {
-    LOG_ERROR("RobotConnectionManager.SendData.Error", "Sent %zd/%d bytes to robot", sent, size);
-    DisconnectCurrent();
-    return false;
+  // Face-FX shows burst ~30 datagrams of 1209 bytes. vic-anim stops reading the
+  // engine socket while it waits for show audio to start, so the socket stays
+  // full for longer than a couple of ticks. Dropping the link here kills the
+  // engine in the middle of the show.
+  constexpr int kSendAttempts = 1000;
+  ssize_t sent = -1;
+  int sendErrno = 0;
+  for (int attempt = 0; attempt < kSendAttempts; ++attempt) {
+    errno = 0;
+    sent = _udpClient.Send((const char *) buffer, size);
+    if (sent == static_cast<ssize_t>(size)) {
+      return true;
+    }
+    sendErrno = errno;
+    const bool transient = (sendErrno == EAGAIN || sendErrno == EWOULDBLOCK || sendErrno == ENOBUFS);
+    if (!transient || !_udpClient.IsConnected()) {
+      break;
+    }
+    usleep(2000);
   }
 
-  return true;
+  LOG_ERROR("RobotConnectionManager.SendData.Error",
+            "Sent %zd/%d bytes to robot (%d %s)",
+            sent, size, sendErrno, strerror(sendErrno));
+  DisconnectCurrent();
+  return false;
 }
 
 void RobotConnectionManager::ProcessArrivedMessages()

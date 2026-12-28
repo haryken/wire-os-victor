@@ -15,6 +15,9 @@
 #include "util/math/numericCast.h"
 #include "util/random/randomGenerator.h"
 #include <mutex>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
 
 // switch std::round() to macro for easier change
 // switched from (x) to std::round(x) as it was noticed edges were jittering when
@@ -67,9 +70,35 @@ namespace Vector {
 #endif
 
 #if PROCEDURALFACE_SCANLINE_FEATURE
+  // Off for the current WireOS eyes. Wally style turns this on and draws every other eye row dark.
   CONSOLE_VAR(bool,                         kProcFace_Scanlines,              CONSOLE_GROUP, false);
   CONSOLE_VAR_RANGED(ProceduralFace::Value, kProcFace_DefaultScanlineOpacity, CONSOLE_GROUP, 1.f, 0.f, 1.f);
 #endif
+
+  void ProceduralFaceDrawer::RefreshEyeStyle()
+  {
+    static auto lastCheck = std::chrono::steady_clock::time_point{};
+    const auto now = std::chrono::steady_clock::now();
+    if (lastCheck.time_since_epoch().count() != 0 &&
+        now - lastCheck < std::chrono::seconds(1)) {
+      return;
+    }
+    lastCheck = now;
+
+    bool wally = false;
+    if (FILE* fp = std::fopen("/data/data/com.anki.victor/persistent/wireos/eye_style", "r")) {
+      char buf[16] = {0};
+      if (std::fgets(buf, sizeof(buf), fp) != nullptr) {
+        wally = (std::strncmp(buf, "wally", 5) == 0);
+      }
+      std::fclose(fp);
+    }
+
+    ProceduralFace::ApplyNominalEyeStyle(wally);
+#if PROCEDURALFACE_SCANLINE_FEATURE
+    kProcFace_Scanlines = wally;
+#endif
+  }
 
 #if PROCEDURALFACE_NOISE_FEATURE
   static const s32 kNumNoiseImages = 7;
@@ -679,6 +708,13 @@ void ProceduralFaceDrawer::LoadCustomEyePNG()
       {
         ANKI_CPU_PROFILE("DrawEyePixels");
 
+#if PROCEDURALFACE_SCANLINE_FEATURE
+        // Same rule as WallyOS: default opacity 1 darkens every other eye row completely.
+        // WireOS style leaves kProcFace_Scanlines false, so this block does not run.
+        const f32 scanlineOpacity = faceData.GetScanlineOpacity();
+        const bool scanlineEnabled = kProcFace_Scanlines && scanlineOpacity > 0.0f;
+#endif
+
         DEV_ASSERT_MSG(upperLeft.y()>=0 && bottomRight.y()<faceImg.GetNumRows(), "ProceduralFaceDrawer.DrawEye.BadRow", "%f %f", upperLeft.y(), bottomRight.y());
         DEV_ASSERT_MSG(upperLeft.x()>=0 && bottomRight.x()<faceImg.GetNumCols(), "ProceduralFaceDrawer.DrawEye.BadCol", "%f %f", upperLeft.x(), bottomRight.x());
         for(s32 i=upperLeft.y(); i<=bottomRight.y(); ++i) {
@@ -719,6 +755,12 @@ void ProceduralFaceDrawer::LoadCustomEyePNG()
 
               newValue *= eyeLightness;
 
+#if PROCEDURALFACE_SCANLINE_FEATURE
+              if (scanlineEnabled && ((i % 2) == 0)) {
+                newValue *= (1.0f - scanlineOpacity);
+              }
+#endif
+
               // Put the final value into the face image
               // Note: If we're drawing the right eye, there may already be something in the image
               //       from when we drew the left eye (e.g. with large glow), so use max
@@ -743,6 +785,8 @@ void ProceduralFaceDrawer::LoadCustomEyePNG()
   {
     ANKI_CPU_PROFILE("DrawFace");
 
+    RefreshEyeStyle();
+
     bool dirty = false; // set to true to force all stages to render, previous pipeline
     dirty = DrawEyes(faceData, dirty);
     dirty = ApplyScanlines(_faceCache.img8[_faceCache.finalFace], faceData.GetScanlineOpacity(), dirty);
@@ -755,6 +799,12 @@ void ProceduralFaceDrawer::LoadCustomEyePNG()
   bool ProceduralFaceDrawer::DrawEyes(const ProceduralFace& faceData, bool dirty)
   {
     ANKI_CPU_PROFILE("DrawEyes");
+
+    static u32 drawnEyeStyle = 0;
+    if (drawnEyeStyle != ProceduralFace::EyeStyleGeneration()) {
+      dirty = true;
+      drawnEyeStyle = ProceduralFace::EyeStyleGeneration();
+    }
 
     if(!dirty) {
       
