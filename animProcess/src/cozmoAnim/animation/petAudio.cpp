@@ -93,6 +93,13 @@ int ReadMasterVolume()
   return vol;
 }
 
+bool BluetoothRouteOn()
+{
+  std::ifstream in("/tmp/wire-bt-route");
+  char ch = 0;
+  return static_cast<bool>(in) && in.get(ch) && ch == '1';
+}
+
 double ScaleForVolume(int vol)
 {
   switch (vol) {
@@ -242,7 +249,12 @@ void PlayWorker()
   }
 
   const int vol = ReadMasterVolume();
-  const double scale = ScaleForVolume(vol);
+  double scale = ScaleForVolume(vol);
+  // Mute silences the robot speaker. Bluetooth playback bypasses that mixer,
+  // so a muted robot still needs these clips on the connected speaker.
+  if (scale <= 0.0 && BluetoothRouteOn()) {
+    scale = ScaleForVolume(3);
+  }
   if (scale <= 0.0 || gStop.load()) {
     return;
   }

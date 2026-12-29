@@ -88,6 +88,13 @@ constexpr double kLionMakeupGain = 8.0;
 constexpr double kLionLimitCeiling = 0.95 * 32767.0;
 constexpr double kLionLimitRelease = 0.08;
 
+bool BluetoothRouteOn()
+{
+  std::ifstream in("/tmp/wire-bt-route");
+  char ch = 0;
+  return static_cast<bool>(in) && in.get(ch) && ch == '1';
+}
+
 // Same Robot_Vic_Volume curve cloud used for this clip. High is the 1.0 reference.
 double ScaleForVolume(int vol)
 {
@@ -246,7 +253,11 @@ void PlayWorker()
   }
 
   const int vol = ReadMasterVolume();
-  const double scale = ScaleForVolume(vol);
+  double scale = ScaleForVolume(vol);
+  // Mute silences the robot speaker. Bluetooth playback bypasses that mixer.
+  if (scale <= 0.0 && BluetoothRouteOn()) {
+    scale = ScaleForVolume(3);
+  }
   if (scale <= 0.0 || gStop.load()) {
     MarkAudioSettled();
     if (scale <= 0.0) {

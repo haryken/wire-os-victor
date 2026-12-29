@@ -99,6 +99,13 @@ constexpr double kHandsUpMakeupGain = 8.0;
 constexpr double kHandsUpLimitCeiling = 0.95 * 32767.0;
 constexpr double kHandsUpLimitRelease = 0.08;
 
+bool BluetoothRouteOn()
+{
+  std::ifstream in("/tmp/wire-bt-route");
+  char ch = 0;
+  return static_cast<bool>(in) && in.get(ch) && ch == '1';
+}
+
 // Same Robot_Vic_Volume curve cloud used for these clips. High is the 1.0 reference.
 double ScaleForVolume(int vol)
 {
@@ -314,7 +321,11 @@ bool PrepareClipFile(const std::string& clip, const char* dest, int seq)
   }
 
   const int vol = ReadMasterVolume();
-  const double scale = ScaleForVolume(vol);
+  double scale = ScaleForVolume(vol);
+  // Mute silences the robot speaker. Bluetooth playback bypasses that mixer.
+  if (scale <= 0.0 && BluetoothRouteOn()) {
+    scale = ScaleForVolume(3);
+  }
   if (scale <= 0.0) {
     gPreparedClip.clear();
     PRINT_NAMED_WARNING("HandsUp.AudioReady",
